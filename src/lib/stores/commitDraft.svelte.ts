@@ -1,0 +1,84 @@
+import { settings, type CommitMode } from "./settings.svelte";
+
+export interface QueuedCommit {
+  id: number;
+  message: string;
+  description: string;
+  files: string[];
+}
+
+/**
+ * The commit being prepared: the mode and, for separate commits, the queue of
+ * commits already composed. Lives outside the panels so the file list can mark
+ * files that are already assigned to a commit.
+ */
+class CommitDraft {
+  mode = $state<CommitMode>("single");
+  queue = $state<QueuedCommit[]>([]);
+  #nextId = 1;
+  #repo: string | null = null;
+
+  /** Path → commit number (1-based) for every queued file. */
+  assigned = $derived.by(() => {
+    const map = new Map<string, number>();
+    this.queue.forEach((c, i) => c.files.forEach((f) => map.set(f, i + 1)));
+    return map;
+  });
+
+  /** Starts fresh when another repository is opened. */
+  forRepo(path: string) {
+    if (this.#repo === path) return;
+    this.#repo = path;
+    this.queue = [];
+    this.mode = settings.commitMode;
+  }
+
+  setMode(mode: CommitMode) {
+    this.mode = mode;
+  }
+
+  add(message: string, description: string, files: string[]) {
+    const taken = this.assigned;
+    const fresh = files.filter((f) => !taken.has(f));
+    if (!message.trim() || fresh.length === 0) return;
+    this.queue = [...this.queue, { id: this.#nextId++, message: message.trim(), description: description.trim(), files: fresh }];
+  }
+
+  update(id: number, patch: Partial<Pick<QueuedCommit, "message" | "description">>) {
+    this.queue = this.queue.map((c) => (c.id === id ? { ...c, ...patch } : c));
+  }
+
+  remove(id: number) {
+    this.queue = this.queue.filter((c) => c.id !== id);
+  }
+
+  removeFile(path: string) {
+    this.queue = this.queue
+      .map((c) => ({ ...c, files: c.files.filter((f) => f !== path) }))
+      .filter((c) => c.files.length > 0);
+  }
+
+  move(id: number, delta: -1 | 1) {
+    const i = this.queue.findIndex((c) => c.id === id);
+    const j = i + delta;
+    if (i < 0 || j < 0 || j >= this.queue.length) return;
+    const next = [...this.queue];
+    [next[i], next[j]] = [next[j], next[i]];
+    this.queue = next;
+  }
+
+  /** Drops files that no longer have changes (committed elsewhere, reverted). */
+  prune(changed: Set<string>) {
+    const stale = this.queue.some((c) => c.files.some((f) => !changed.has(f)));
+    if (!stale) return;
+    this.queue = this.queue
+      .map((c) => ({ ...c, files: c.files.filter((f) => changed.has(f)) }))
+      .filter((c) => c.files.length > 0);
+  }
+
+  clear() {
+    this.queue = [];
+  }
+}
+
+export const draft = new CommitDraft();
