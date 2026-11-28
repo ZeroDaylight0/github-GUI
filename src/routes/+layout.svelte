@@ -5,6 +5,8 @@
   import TitleBar from "$lib/components/TitleBar.svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { settings } from "$lib/stores/settings.svelte";
+  import { shortcuts } from "$lib/stores/shortcuts.svelte";
+  import { ui } from "$lib/stores/ui.svelte";
   import { i18n } from "$lib/i18n/index.svelte";
 
   let { children } = $props();
@@ -19,14 +21,28 @@
 
   onMount(() => {
     settings.init();
+    shortcuts.init();
+    const off = [
+      shortcuts.on("openSettings", () => ui.toggleSettings()),
+      shortcuts.on("closeOverlay", () => ui.closeSettings()),
+      shortcuts.on("toggleTheme", () => settings.toggleTheme()),
+      shortcuts.on("toggleMode", () => settings.setMode(settings.mode === "simple" ? "advanced" : "simple")),
+      shortcuts.on("toggleLanguage", () => settings.setLocale(i18n.locale === "ru" ? "en" : "ru")),
+    ];
     // The window starts hidden so it never flashes an unstyled frame.
     if ("__TAURI_INTERNALS__" in window) {
       requestAnimationFrame(() => getCurrentWindow().show());
     }
+    return () => off.forEach((f) => f());
   });
 </script>
 
-<div class="app">
+<svelte:window onkeydown={(e) => shortcuts.handle(e)} />
+
+<div class="app" class:has-image={!!settings.appearance.backgroundImage}>
+  {#if settings.appearance.backgroundImage}
+    <div class="bg-image" aria-hidden="true"></div>
+  {/if}
   <TitleBar />
   <div class="content">
     {@render children()}
@@ -35,10 +51,27 @@
 
 <style>
   .app {
-    height: 100vh;
+    position: relative;
+    zoom: var(--ui-zoom, 1);
+    height: calc(100vh / var(--ui-zoom, 1));
     display: flex;
     flex-direction: column;
     background: var(--bg);
+    isolation: isolate;
+  }
+
+  .bg-image {
+    position: absolute;
+    inset: calc(var(--bg-image-blur, 0px) * -2);
+    z-index: -1;
+    background: var(--bg-image) center / cover no-repeat;
+    opacity: var(--bg-image-opacity, 0.35);
+    filter: blur(var(--bg-image-blur, 0px));
+    pointer-events: none;
+  }
+
+  .app.has-image {
+    overflow: hidden;
   }
 
   .content {

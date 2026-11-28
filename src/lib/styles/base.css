@@ -87,6 +87,13 @@ a:hover {
     color var(--dur-slow) var(--ease-in-out) !important;
 }
 
+:root[data-motion="off"] *,
+:root[data-motion="off"] *::before,
+:root[data-motion="off"] *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
