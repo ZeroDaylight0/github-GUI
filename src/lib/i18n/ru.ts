@@ -1,3 +1,5 @@
+import { hubRu } from "./hub.ru";
+
 export const ru = {
   app: {
     name: "Grafit",
@@ -262,6 +264,11 @@ export const ru = {
     tabChanges: "Вкладка «Изменения»",
     tabHistory: "Вкладка «История»",
     tabBranches: "Вкладка «Ветки»",
+    palette: "Палитра команд",
+    fetch: "Fetch",
+    pull: "Pull",
+    push: "Push",
+    goHome: "Стартовый экран",
     closeOverlay: "Закрыть настройки",
   },
   guide: {
@@ -270,7 +277,7 @@ export const ru = {
     step2: "Напишите сообщение",
     step2Hint: "Что изменилось, например «fix: кнопка входа»",
     step3: "Закоммитьте",
-    step3Hint: "Сохранить версию. Отправка на GitHub появится после входа в аккаунт",
+    step3Hint: "Сохранить версию. Потом кнопка Push отправит её на GitHub",
     hide: "Скрыть подсказки",
     noChanges: "Сейчас изменений нет. Поменяйте файлы в папке, и они сами появятся здесь с галочками.",
   },
@@ -280,6 +287,7 @@ export const ru = {
     noGit: "Git не найден",
     watching: "Слежение за папкой включено",
   },
+  hub: hubRu,
 } as const;
 
 type Widen<T> = { [K in keyof T]: T[K] extends string ? string : Widen<T[K]> };

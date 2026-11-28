@@ -1,4 +1,5 @@
 import type { Dictionary } from "./ru";
+import { hubEn } from "./hub.en";
 
 export const en: Dictionary = {
   app: {
@@ -264,6 +265,11 @@ export const en: Dictionary = {
     tabChanges: "Changes tab",
     tabHistory: "History tab",
     tabBranches: "Branches tab",
+    palette: "Command palette",
+    fetch: "Fetch",
+    pull: "Pull",
+    push: "Push",
+    goHome: "Start screen",
     closeOverlay: "Close settings",
   },
   guide: {
@@ -272,7 +278,7 @@ export const en: Dictionary = {
     step2: "Write a message",
     step2Hint: "What changed, for example “fix: login button”",
     step3: "Commit",
-    step3Hint: "Saves a version. Pushing to GitHub arrives with account sign-in",
+    step3Hint: "Saves a version. Then Push sends it to GitHub",
     hide: "Hide hints",
     noChanges: "No changes right now. Edit files in the folder and they will appear here, already ticked.",
   },
@@ -282,4 +288,5 @@ export const en: Dictionary = {
     noGit: "Git not found",
     watching: "Watching folder for changes",
   },
+  hub: hubEn,
 };
