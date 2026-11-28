@@ -570,14 +570,14 @@
   .bg-tile {
     position: relative;
     height: 74px;
-    border: 2px solid transparent;
+    border: 0;
     border-radius: var(--radius-md);
     background-color: var(--surface-2);
     background-size: cover;
     background-position: center;
     overflow: hidden;
     transition:
-      border-color var(--dur-fast),
+      box-shadow var(--dur-fast),
       transform var(--dur-fast);
   }
 
@@ -586,21 +586,22 @@
   }
 
   .bg-tile.active {
-    border-color: var(--accent);
+    box-shadow:
+      0 0 0 2px var(--bg),
+      0 0 0 4px var(--accent);
   }
 
   .bg-tile.none {
     background: repeating-linear-gradient(45deg, var(--surface-2) 0 8px, var(--surface) 8px 16px);
   }
 
+  /* "Your picture" is an empty slot until a picture is chosen, so it keeps a dashed edge. */
   .bg-tile.own {
-    border-style: dashed;
-    border-color: var(--line-strong);
+    border: 2px dashed var(--line-strong);
   }
 
   .bg-tile.own.active {
-    border-style: solid;
-    border-color: var(--accent);
+    border: 0;
   }
 
   .bg-name {

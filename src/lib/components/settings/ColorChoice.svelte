@@ -54,24 +54,23 @@
     width: 28px;
     height: 28px;
     padding: 0;
-    border: 2px solid transparent;
+    border: 0;
     border-radius: 50%;
-    box-shadow: inset 0 0 0 1px rgb(127 127 127 / 0.3);
     cursor: pointer;
     transition:
       transform var(--dur-fast) var(--ease-out),
-      border-color var(--dur-fast);
+      box-shadow var(--dur-fast);
   }
 
   .swatch:hover {
     transform: scale(1.1);
   }
 
+  /* The chosen colour gets a ring with a gap; the others have no outline at all. */
   .swatch.on {
-    border-color: var(--text);
     box-shadow:
-      inset 0 0 0 2px var(--bg),
-      0 0 0 1px var(--line-strong);
+      0 0 0 2px var(--bg),
+      0 0 0 4px var(--text);
   }
 
   .theme {
