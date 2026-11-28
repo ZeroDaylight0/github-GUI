@@ -165,6 +165,7 @@ pub async fn github_web_signin(app: AppHandle, state: State<'_, Accounts>) -> Re
             "Browser sign-in is not set up in this build. Sign in with a token instead.".into(),
         )
     })?;
+    crate::net::ensure_online()?;
     CANCEL.store(false, Ordering::SeqCst);
 
     let listener = TcpListener::bind("127.0.0.1:0")?;
@@ -193,11 +194,7 @@ pub async fn github_web_signin(app: AppHandle, state: State<'_, Accounts>) -> Re
             .map_err(|e| Error::Other(e.to_string()))??
     };
 
-    let client = reqwest::Client::builder()
-        .user_agent("Grafit")
-        .timeout(Duration::from_secs(20))
-        .build()
-        .map_err(|e| Error::Other(e.to_string()))?;
+    let client = crate::net::client(20)?;
     let v: serde_json::Value = client
         .post("https://github.com/login/oauth/access_token")
         .header("Accept", "application/json")

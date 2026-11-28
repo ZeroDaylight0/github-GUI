@@ -88,11 +88,7 @@ struct RemoteUser {
 }
 
 async fn verify(provider: Provider, host: &str, token: &str) -> Result<(String, Option<String>)> {
-    let client = reqwest::Client::builder()
-        .user_agent("Grafit")
-        .timeout(std::time::Duration::from_secs(20))
-        .build()
-        .map_err(|e| Error::Other(e.to_string()))?;
+    let client = crate::net::client(20)?;
     let mut req = client.get(user_endpoint(provider, host));
     req = match provider {
         Provider::Github => req
@@ -229,11 +225,7 @@ pub struct DeviceCode {
 }
 
 fn oauth_client() -> Result<reqwest::Client> {
-    reqwest::Client::builder()
-        .user_agent("Grafit")
-        .timeout(std::time::Duration::from_secs(20))
-        .build()
-        .map_err(|e| Error::Other(e.to_string()))
+    crate::net::client(20)
 }
 
 fn pick_client_id(client_id: Option<String>) -> Result<String> {
