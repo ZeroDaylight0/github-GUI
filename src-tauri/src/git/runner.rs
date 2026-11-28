@@ -1,0 +1,87 @@
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+use std::sync::OnceLock;
+
+use serde::Serialize;
+
+use crate::error::{Error, Result};
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitBinary {
+    pub path: PathBuf,
+    pub version: String,
+    /// "system" for a git found on PATH, "bundled" for the copy Grafit manages.
+    pub source: &'static str,
+}
+
+static GIT: OnceLock<Option<GitBinary>> = OnceLock::new();
+
+fn probe(path: &Path, source: &'static str) -> Option<GitBinary> {
+    let out = base_command(path).arg("--version").output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    let version = text.trim().trim_start_matches("git version ").to_string();
+    Some(GitBinary { path: path.to_path_buf(), version, source })
+}
+
+fn bundled_candidate() -> Option<PathBuf> {
+    let base = dirs::data_local_dir()?.join("Grafit").join("git");
+    let exe = if cfg!(windows) { base.join("cmd").join("git.exe") } else { base.join("bin").join("git") };
+    exe.exists().then_some(exe)
+}
+
+fn locate() -> Option<GitBinary> {
+    if let Some(custom) = std::env::var_os("GRAFIT_GIT") {
+        if let Some(found) = probe(Path::new(&custom), "system") {
+            return Some(found);
+        }
+    }
+    if let Ok(path) = which::which("git") {
+        if let Some(found) = probe(&path, "system") {
+            return Some(found);
+        }
+    }
+    bundled_candidate().and_then(|p| probe(&p, "bundled"))
+}
+
+pub fn git_binary() -> Option<&'static GitBinary> {
+    GIT.get_or_init(locate).as_ref()
+}
+
+fn base_command(git: &Path) -> Command {
+    let mut cmd = Command::new(git);
+    // Never block on an interactive credential prompt in a GUI process.
+    cmd.env("GIT_TERMINAL_PROMPT", "0");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    cmd
+}
+
+/// Runs git in `dir` and returns its output whether or not it succeeded.
+pub fn run_raw(dir: &Path, args: &[&str]) -> Result<Output> {
+    let git = git_binary().ok_or(Error::GitNotFound)?;
+    let output = base_command(&git.path)
+        .current_dir(dir)
+        .args(["-c", "core.quotepath=false", "-c", "color.ui=false"])
+        .args(args)
+        .output()?;
+    Ok(output)
+}
+
+/// Runs git in `dir` and returns stdout, turning a non-zero exit into an error.
+pub fn run(dir: &Path, args: &[&str]) -> Result<String> {
+    let output = run_raw(dir, args)?;
+    if output.status.success() {
+        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    } else {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        Err(Error::Git(stderr.trim().to_string()))
+    }
+}
