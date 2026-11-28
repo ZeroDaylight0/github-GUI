@@ -9,6 +9,9 @@
   import { tip } from "$lib/tooltip";
   import Icon, { type IconName } from "./Icon.svelte";
   import NewPullDialog from "./NewPullDialog.svelte";
+  import PullDialog from "./PullDialog.svelte";
+
+  let openPull = $state<number | null>(null);
 
   let { kind }: { kind: "prs" | "issues" | "actions" | "releases" } = $props();
   const t = $derived(i18n.t.hub);
@@ -105,6 +108,10 @@
   <NewPullDialog head={branch} onclose={() => (newPull = false)} oncreated={() => ((newPull = false), load())} />
 {/if}
 
+{#if openPull !== null}
+  <PullDialog number={openPull} onclose={() => (openPull = null)} onchange={load} />
+{/if}
+
 <div class="hosting">
   <header class="bar">
     <div class="where">
@@ -145,7 +152,7 @@
   <div class="list">
     {#if kind === "prs"}
       {#each pulls as p (p.number)}
-        <button class="item" onclick={() => openExternal(p.url)}>
+        <button class="item" onclick={() => (openPull = p.number)}>
           <span class="state {p.state}" use:tip={p.draft ? t.draft : p.state}><Icon name="pr" size={15} /></span>
           <span class="main">
             <span class="title">{p.title} <span class="num mono">#{p.number}</span></span>
