@@ -4,6 +4,8 @@ import { applyAppearance, defaultAppearance, type Appearance } from "$lib/theme/
 export type ThemePref = "dark" | "light" | "system";
 export type Mode = "simple" | "advanced";
 export type CommitMode = "single" | "split";
+export type NotifySound = "off" | "soft" | "chime" | "custom";
+export type PullPref = "ffOnly" | "merge" | "rebase";
 
 export const defaultTemplates = ["init", "feat", "fix", "docs", "refactor", "style", "test", "chore"];
 
@@ -19,6 +21,12 @@ interface Persisted {
   showUnchanged: boolean;
   commitMode: CommitMode;
   templates: string[];
+  notifySound: NotifySound;
+  notifyVolume: number;
+  toastSeconds: number;
+  pullMode: PullPref;
+  githubClientId: string;
+  fetchOnOpen: boolean;
   appearance: Omit<Appearance, "backgroundImage">;
 }
 
@@ -46,6 +54,13 @@ class Settings {
   showUnchanged = $state(true);
   commitMode = $state<CommitMode>("single");
   templates = $state<string[]>([...defaultTemplates]);
+  notifySound = $state<NotifySound>("soft");
+  notifyVolume = $state(0.4);
+  toastSeconds = $state(5);
+  pullMode = $state<PullPref>("ffOnly");
+  /** OAuth app client ID for browser sign-in; empty uses the one built into Grafit. */
+  githubClientId = $state("");
+  fetchOnOpen = $state(true);
   appearance = $state<Appearance>({ ...defaultAppearance });
 
   #media: MediaQueryList | null = null;
@@ -62,6 +77,12 @@ class Settings {
     this.showUnchanged = saved.showUnchanged ?? true;
     this.commitMode = saved.commitMode ?? "single";
     this.templates = saved.templates?.length ? saved.templates : [...defaultTemplates];
+    this.notifySound = saved.notifySound ?? "soft";
+    this.notifyVolume = saved.notifyVolume ?? 0.4;
+    this.toastSeconds = saved.toastSeconds ?? 5;
+    this.pullMode = saved.pullMode ?? "ffOnly";
+    this.githubClientId = saved.githubClientId ?? "";
+    this.fetchOnOpen = saved.fetchOnOpen ?? true;
     let image: string | null = null;
     try {
       image = localStorage.getItem(IMAGE_KEY);
@@ -164,6 +185,12 @@ class Settings {
       showUnchanged: this.showUnchanged,
       commitMode: this.commitMode,
       templates: this.templates,
+      notifySound: this.notifySound,
+      notifyVolume: this.notifyVolume,
+      toastSeconds: this.toastSeconds,
+      pullMode: this.pullMode,
+      githubClientId: this.githubClientId,
+      fetchOnOpen: this.fetchOnOpen,
       appearance,
     };
     try {
