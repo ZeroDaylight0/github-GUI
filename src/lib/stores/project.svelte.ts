@@ -1,4 +1,6 @@
-import { api, type RepoInfo, type Status } from "$lib/api";
+import { listen } from "@tauri-apps/api/event";
+import { invoke } from "@tauri-apps/api/core";
+import { api, isTauri, type RepoInfo, type Status } from "$lib/api";
 
 export interface RecentProject {
   path: string;
@@ -24,8 +26,22 @@ class Project {
   loading = $state(false);
   error = $state<string | null>(null);
 
+  #refreshing = false;
+  #queued = false;
+
   init() {
     this.recent = loadRecent();
+    if (isTauri) {
+      listen<string>("repo-changed", (e) => {
+        if (e.payload === this.repo?.path) this.refresh();
+      });
+    }
+  }
+
+  private watch() {
+    if (!isTauri) return;
+    if (this.repo?.isRepo) invoke("watch_repo", { path: this.repo.path }).catch(() => {});
+    else invoke("unwatch_repo").catch(() => {});
   }
 
   async open(path: string) {
@@ -35,6 +51,7 @@ class Project {
       this.repo = await api.repoOpen(path);
       this.status = null;
       this.remember(this.repo);
+      this.watch();
       await this.refresh();
     } catch (e) {
       this.error = String(e);
@@ -48,6 +65,7 @@ class Project {
     this.loading = true;
     try {
       this.repo = await api.repoInit(this.repo.path);
+      this.watch();
       await this.refresh();
     } catch (e) {
       this.error = String(e);
@@ -56,16 +74,30 @@ class Project {
     }
   }
 
+  /** Coalesces bursts of refresh requests (watcher events) into at most one in flight + one queued. */
   async refresh() {
     if (!this.repo?.isRepo) return;
+    if (this.#refreshing) {
+      this.#queued = true;
+      return;
+    }
+    this.#refreshing = true;
     try {
-      this.status = await api.repoStatus(this.repo.path);
+      do {
+        this.#queued = false;
+        const path: string = this.repo.path;
+        const status = await api.repoStatus(path);
+        if (this.repo?.path === path) this.status = status;
+      } while (this.#queued && this.repo?.isRepo);
     } catch (e) {
       this.error = String(e);
+    } finally {
+      this.#refreshing = false;
     }
   }
 
   close() {
+    if (isTauri) invoke("unwatch_repo").catch(() => {});
     this.repo = null;
     this.status = null;
     this.error = null;
