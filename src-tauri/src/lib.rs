@@ -22,6 +22,13 @@ pub fn run() {
             commands::repo_status,
             commands::repo_commit,
             commands::repo_files,
+            commands::repo_log,
+            commands::commit_files,
+            commands::commit_diff,
+            commands::repo_branches,
+            commands::branch_checkout,
+            commands::branch_create,
+            commands::branch_delete,
             watcher::watch_repo,
             watcher::unwatch_repo,
         ])

@@ -1,7 +1,18 @@
 use std::path::PathBuf;
 
-use crate::error::Result;
-use crate::git::{commit, files, repo, runner, status};
+use crate::error::{Error, Result};
+use crate::git::{branches, commit, files, history, repo, runner, status};
+
+/// Runs blocking git work off the async runtime so the UI never waits on the main thread.
+async fn blocking<T, F>(f: F) -> Result<T>
+where
+    T: Send + 'static,
+    F: FnOnce() -> Result<T> + Send + 'static,
+{
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|e| Error::Other(e.to_string()))?
+}
 
 #[tauri::command]
 pub fn git_info() -> Option<runner::GitBinary> {
@@ -10,31 +21,23 @@ pub fn git_info() -> Option<runner::GitBinary> {
 
 #[tauri::command]
 pub async fn repo_open(path: PathBuf) -> Result<repo::RepoInfo> {
-    tauri::async_runtime::spawn_blocking(move || repo::inspect(&path))
-        .await
-        .map_err(|e| crate::error::Error::Other(e.to_string()))?
+    blocking(move || repo::inspect(&path)).await
 }
 
 #[tauri::command]
 pub async fn repo_init(path: PathBuf, default_branch: Option<String>) -> Result<repo::RepoInfo> {
     let branch = default_branch.unwrap_or_else(|| "main".into());
-    tauri::async_runtime::spawn_blocking(move || repo::init(&path, &branch))
-        .await
-        .map_err(|e| crate::error::Error::Other(e.to_string()))?
+    blocking(move || repo::init(&path, &branch)).await
 }
 
 #[tauri::command]
 pub async fn repo_status(path: PathBuf) -> Result<status::Status> {
-    tauri::async_runtime::spawn_blocking(move || status::status(&path))
-        .await
-        .map_err(|e| crate::error::Error::Other(e.to_string()))?
+    blocking(move || status::status(&path)).await
 }
 
 #[tauri::command]
 pub async fn repo_files(path: PathBuf) -> Result<Vec<String>> {
-    tauri::async_runtime::spawn_blocking(move || files::list(&path))
-        .await
-        .map_err(|e| crate::error::Error::Other(e.to_string()))?
+    blocking(move || files::list(&path)).await
 }
 
 #[tauri::command]
@@ -42,7 +45,45 @@ pub async fn repo_commit(
     path: PathBuf,
     plans: Vec<commit::CommitPlan>,
 ) -> Result<Vec<commit::CommitResult>> {
-    tauri::async_runtime::spawn_blocking(move || commit::commit_many(&path, &plans))
-        .await
-        .map_err(|e| crate::error::Error::Other(e.to_string()))?
+    blocking(move || commit::commit_many(&path, &plans)).await
+}
+
+#[tauri::command]
+pub async fn repo_log(path: PathBuf, limit: Option<u32>) -> Result<Vec<history::Commit>> {
+    blocking(move || history::log(&path, limit.unwrap_or(400))).await
+}
+
+#[tauri::command]
+pub async fn commit_files(path: PathBuf, oid: String) -> Result<Vec<history::CommitFile>> {
+    blocking(move || history::commit_files(&path, &oid)).await
+}
+
+#[tauri::command]
+pub async fn commit_diff(
+    path: PathBuf,
+    oid: String,
+    file: String,
+    full: Option<bool>,
+) -> Result<history::Diff> {
+    blocking(move || history::commit_diff(&path, &oid, &file, full.unwrap_or(false))).await
+}
+
+#[tauri::command]
+pub async fn repo_branches(path: PathBuf) -> Result<Vec<branches::Branch>> {
+    blocking(move || branches::list(&path)).await
+}
+
+#[tauri::command]
+pub async fn branch_checkout(path: PathBuf, name: String) -> Result<()> {
+    blocking(move || branches::checkout(&path, &name)).await
+}
+
+#[tauri::command]
+pub async fn branch_create(path: PathBuf, name: String, checkout: bool) -> Result<()> {
+    blocking(move || branches::create(&path, &name, checkout)).await
+}
+
+#[tauri::command]
+pub async fn branch_delete(path: PathBuf, name: String, force: bool) -> Result<()> {
+    blocking(move || branches::delete(&path, &name, force)).await
 }
