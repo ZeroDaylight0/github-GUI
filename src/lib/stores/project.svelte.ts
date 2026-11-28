@@ -2,11 +2,17 @@ import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
 import { api, isTauri, type RepoInfo, type Status } from "$lib/api";
 import { settings } from "$lib/stores/settings.svelte";
+import { toasts } from "$lib/stores/toasts.svelte";
+import { i18n } from "$lib/i18n/index.svelte";
 
 export interface RecentProject {
   path: string;
   name: string;
   openedAt: number;
+  /** Last known state, shown on the start screen without re-reading every repository. */
+  isRepo?: boolean;
+  branch?: string | null;
+  changes?: number;
 }
 
 const RECENT_KEY = "grafit.recent.v1";
@@ -28,6 +34,10 @@ class Project {
   recent = $state<RecentProject[]>([]);
   loading = $state(false);
   error = $state<string | null>(null);
+  /** Network operation in progress, shown on the sync buttons. */
+  syncing = $state<"fetch" | "pull" | "push" | null>(null);
+  /** Bumped after operations that rewrite history so views reload. */
+  revision = $state(0);
 
   #refreshing = false;
   #queued = false;
@@ -62,10 +72,79 @@ class Project {
       this.remember(this.repo);
       this.watch();
       await this.refresh();
+      if (settings.fetchOnOpen && this.repo?.isRepo && this.repo.remotes.length) void this.fetch(true);
     } catch (e) {
       this.error = String(e);
     } finally {
       this.loading = false;
+    }
+  }
+
+  /** Re-reads remotes and other repository facts (after publishing, adding a remote). */
+  async reopen() {
+    if (!this.repo) return;
+    this.repo = await api.repoOpen(this.repo.path);
+    await this.refresh();
+  }
+
+  async fetch(quiet = false) {
+    if (!this.repo?.isRepo || this.syncing) return;
+    this.syncing = "fetch";
+    try {
+      await api.repoFetch(this.repo.path);
+      if (!quiet) toasts.ok(i18n.t.hub.fetched);
+      await this.refresh();
+      this.revision++;
+    } catch (e) {
+      if (!quiet) toasts.error(i18n.t.hub.fetchFailed, e);
+    } finally {
+      this.syncing = null;
+    }
+  }
+
+  async pull() {
+    if (!this.repo?.isRepo || this.syncing) return;
+    this.syncing = "pull";
+    try {
+      const r = await api.repoPull(this.repo.path, settings.pullMode);
+      toasts.ok(i18n.t.hub.pulled, lastLine(r.output));
+      await this.refresh();
+      this.revision++;
+    } catch (e) {
+      toasts.error(i18n.t.hub.pullFailed, e);
+    } finally {
+      this.syncing = null;
+    }
+  }
+
+  async push(force = false) {
+    if (!this.repo?.isRepo || this.syncing) return;
+    this.syncing = "push";
+    try {
+      const r = await api.repoPush(this.repo.path, force, true);
+      toasts.ok(i18n.t.hub.pushed, lastLine(r.output));
+      await this.refresh();
+      this.revision++;
+    } catch (e) {
+      toasts.error(i18n.t.hub.pushFailed, e);
+    } finally {
+      this.syncing = null;
+    }
+  }
+
+  /** Runs a local git operation, then refreshes everything; errors become notifications. */
+  async op(title: string, run: (path: string) => Promise<unknown>, done?: string): Promise<boolean> {
+    if (!this.repo) return false;
+    try {
+      await run(this.repo.path);
+      if (done) toasts.ok(done);
+      await this.refresh();
+      this.revision++;
+      return true;
+    } catch (e) {
+      toasts.error(title, e);
+      await this.refresh();
+      return false;
     }
   }
 
@@ -121,6 +200,7 @@ class Project {
         if (this.repo?.path === path) {
           this.status = status;
           this.allFiles = files;
+          this.noteState(path, { isRepo: true, branch: status.branch.head, changes: status.files.length });
         }
       } while (this.#queued && this.repo?.isRepo);
     } catch (e) {
@@ -142,8 +222,18 @@ class Project {
     this.persist();
   }
 
+  private noteState(path: string, state: Pick<RecentProject, "isRepo" | "branch" | "changes">) {
+    const i = this.recent.findIndex((p) => p.path === path);
+    if (i === -1) return;
+    const cur = this.recent[i];
+    if (cur.isRepo === state.isRepo && cur.branch === state.branch && cur.changes === state.changes) return;
+    this.recent[i] = { ...cur, ...state };
+    this.persist();
+  }
+
   private remember(repo: RepoInfo) {
-    const entry: RecentProject = { path: repo.path, name: repo.name, openedAt: Date.now() };
+    const prev = this.recent.find((p) => p.path === repo.path);
+    const entry: RecentProject = { ...prev, path: repo.path, name: repo.name, openedAt: Date.now(), isRepo: repo.isRepo };
     this.recent = [entry, ...this.recent.filter((p) => p.path !== repo.path)].slice(0, RECENT_LIMIT);
     this.persist();
   }
@@ -155,6 +245,11 @@ class Project {
       /* recent list is a convenience only */
     }
   }
+}
+
+function lastLine(text: string): string | undefined {
+  const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+  return lines.at(-1);
 }
 
 export const project = new Project();

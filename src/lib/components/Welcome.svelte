@@ -1,32 +1,52 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import Icon from "$lib/components/Icon.svelte";
-  import { i18n } from "$lib/i18n/index.svelte";
+  import { i18n, fmt } from "$lib/i18n/index.svelte";
   import { project } from "$lib/stores/project.svelte";
-  import { pickFolder } from "$lib/folders";
+  import { settings } from "$lib/stores/settings.svelte";
+  import { api, type GitBinary } from "$lib/api";
+  import { pickFolder, openExternal } from "$lib/folders";
+  import { tip } from "$lib/tooltip";
+  import AccountList from "./AccountList.svelte";
+  import CloneDialog from "./CloneDialog.svelte";
 
   let { dragging = false }: { dragging?: boolean } = $props();
 
   const t = $derived(i18n.t.welcome);
+  const h = $derived(i18n.t.hub);
+
+  let git = $state<GitBinary | null | undefined>(undefined);
+  let cloneOpen = $state(false);
+  let cloneUrl = $state("");
+  let cloning = $state(false);
+
+  onMount(() => {
+    api
+      .gitInfo()
+      .then((g) => (git = g))
+      .catch(() => (git = null));
+  });
+
+  const greeting = $derived.by(() => {
+    const hour = new Date().getHours();
+    if (hour < 5) return t.greetingNight;
+    if (hour < 12) return t.greetingMorning;
+    if (hour < 18) return t.greetingDay;
+    return t.greetingEvening;
+  });
 
   async function choose() {
     const path = await pickFolder();
     if (path) await project.open(path);
   }
 
-  const greeting = $derived.by(() => {
-    const h = new Date().getHours();
-    if (h < 5) return t.greetingNight;
-    if (h < 12) return t.greetingMorning;
-    if (h < 18) return t.greetingDay;
-    return t.greetingEvening;
-  });
-
-  let cloneUrl = $state("");
-  let cloning = $state(false);
-
   async function createRepo() {
     const path = await pickFolder(t.pickNewFolder);
     if (path) await project.createLocal(path);
+  }
+
+  async function initRecent(path: string) {
+    await project.createLocal(path);
   }
 
   async function clone() {
@@ -41,62 +61,115 @@
   }
 </script>
 
+{#if cloneOpen}<CloneDialog onclose={() => (cloneOpen = false)} />{/if}
+
 <div class="welcome">
-  <div class="main">
-    <header class="hello">
-      <h1>{greeting}</h1>
-      <p>{t.subtitle}</p>
-    </header>
+  <div class="layout">
+    <div class="main">
+      <header class="hello">
+        <h1>{greeting}</h1>
+        <p>{t.subtitle}</p>
+      </header>
 
-    <section class="drop" class:dragging aria-label={t.dropTitle}>
-      <div class="drop-icon"><Icon name="folderDown" size={26} stroke={1.5} /></div>
-      <div class="drop-text">
-        <div class="drop-title">{t.dropTitle}</div>
-        <div class="drop-hint">{t.dropHint}</div>
-      </div>
-      <button class="primary" onclick={choose} disabled={project.loading}>{t.chooseFolder}</button>
-    </section>
-
-    {#if project.error}
-      <div class="error" role="alert">{project.error}</div>
-    {/if}
-
-    <div class="cards">
-      <section class="card">
-        <div class="card-title"><Icon name="plus" />{t.newRepo}</div>
-        <p class="card-hint">{t.newRepoHint}</p>
-        <button class="secondary" onclick={createRepo} disabled={project.loading}>{t.create}</button>
+      <section class="drop" class:dragging aria-label={t.dropTitle}>
+        <div class="drop-icon"><Icon name="folderDown" size={26} stroke={1.5} /></div>
+        <div class="drop-text">
+          <div class="drop-title">{t.dropTitle}</div>
+          <div class="drop-hint">{t.dropHint}</div>
+        </div>
+        <button class="primary" onclick={choose} disabled={project.loading} use:tip={h.chooseFolderTip}>{t.chooseFolder}</button>
       </section>
-      <section class="card">
-        <div class="card-title"><Icon name="download" />{t.clone}</div>
-        <form class="clone" onsubmit={(e) => (e.preventDefault(), clone())}>
-          <label class="sr-wrap">
-            <span class="sr-only">{t.cloneUrl}</span>
-            <input class="mono" placeholder="https://github.com/owner/repo" bind:value={cloneUrl} disabled={cloning} />
-          </label>
-          <button class="secondary" disabled={!cloneUrl.trim() || cloning}>
-            {#if cloning}<span class="spinner" aria-hidden="true"></span>{t.cloning}{:else}{t.clone}{/if}
-          </button>
-        </form>
+
+      {#if project.error}
+        <div class="error" role="alert">{project.error}</div>
+      {/if}
+
+      <div class="cards">
+        <section class="card">
+          <div class="card-title"><Icon name="plus" />{t.newRepo}</div>
+          <p class="card-hint">{h.newRepoHint}</p>
+          <button class="secondary" onclick={createRepo} disabled={project.loading} use:tip={h.newRepoTip}>{t.create}</button>
+        </section>
+        <section class="card">
+          <div class="card-title"><Icon name="download" />{t.clone}</div>
+          <form class="clone" onsubmit={(e) => (e.preventDefault(), clone())}>
+            <label class="sr-wrap">
+              <span class="sr-only">{t.cloneUrl}</span>
+              <input class="mono" placeholder="https://github.com/owner/repo" bind:value={cloneUrl} disabled={cloning} />
+            </label>
+            <div class="clone-actions">
+              <button class="secondary" disabled={!cloneUrl.trim() || cloning}>
+                {#if cloning}<span class="spinner" aria-hidden="true"></span>{t.cloning}{:else}{t.clone}{/if}
+              </button>
+              <button type="button" class="secondary" onclick={() => (cloneOpen = true)} use:tip={h.fromAccountTip}>
+                <Icon name="user" size={13} />{h.fromAccount}
+              </button>
+            </div>
+          </form>
+        </section>
+      </div>
+
+      <section class="recent">
+        <div class="recent-head">{t.recent}</div>
+        {#each project.recent as p (p.path)}
+          <div class="recent-row">
+            <button class="recent-open" onclick={() => project.open(p.path)} use:tip={p.path}>
+              <span class="status-dot" class:changed={(p.changes ?? 0) > 0} class:nogit={p.isRepo === false}></span>
+              <span class="recent-name">{p.name}</span>
+              <span class="mono recent-path">{p.path}</span>
+              <span class="recent-state">
+                {#if p.isRepo === false}
+                  <span class="chip">{h.noGit}</span>
+                {:else if (p.changes ?? 0) > 0}
+                  <span class="chip bad">{fmt(h.changesN, { n: p.changes ?? 0 })}</span>
+                {:else if p.isRepo}
+                  <span class="chip ok">{h.clean}</span>
+                {/if}
+              </span>
+              <span class="mono recent-branch">{#if p.branch}<Icon name="branch" size={12} />{p.branch}{/if}</span>
+            </button>
+            {#if p.isRepo === false}
+              <button class="btn small init-btn" onclick={() => initRecent(p.path)} use:tip={h.initTip}>{h.init}</button>
+            {/if}
+            <button class="recent-x" aria-label={t.remove} use:tip={t.remove} onclick={() => project.forget(p.path)}>
+              <Icon name="close" size={13} />
+            </button>
+          </div>
+        {:else}
+          <div class="recent-empty">{t.noRecent}</div>
+        {/each}
       </section>
     </div>
 
-    <section class="recent">
-      <div class="recent-head">{t.recent}</div>
-      {#each project.recent as p (p.path)}
-        <div class="recent-row">
-          <button class="recent-open" onclick={() => project.open(p.path)}>
-            <span class="recent-name">{p.name}</span>
-            <span class="mono recent-path">{p.path}</span>
-          </button>
-          <button class="recent-x" aria-label={t.remove} title={t.remove} onclick={() => project.forget(p.path)}>
-            <Icon name="close" size={13} />
-          </button>
-        </div>
-      {:else}
-        <div class="recent-empty">{t.noRecent}</div>
-      {/each}
-    </section>
+    <aside class="aside">
+      <section class="card">
+        <div class="card-title"><Icon name="user" />{h.accounts}</div>
+        <AccountList compact />
+      </section>
+
+      <section class="card">
+        <div class="card-title"><Icon name="terminal" />Git</div>
+        {#if git === undefined}
+          <span class="spinner"></span>
+        {:else if git}
+          <div class="kv"><span>{h.gitStatus}</span><span class="chip ok"><Icon name="check" size={10} stroke={2.4} />{h.gitFound}</span></div>
+          <div class="kv"><span>{h.gitVersion}</span><span class="mono">{git.version}</span></div>
+          <div class="kv"><span>{h.gitSource}</span><span>{git.source === "system" ? h.gitSystem : h.gitBundled}</span></div>
+          <div class="mono path-line" use:tip={git.path}>{git.path}</div>
+        {:else}
+          <p class="card-hint">{h.gitMissingHint}</p>
+          <button class="secondary" onclick={() => openExternal("https://git-scm.com/downloads")}>{h.installGit}</button>
+        {/if}
+      </section>
+
+      <section class="card mode-card">
+        <div class="mode-title">{settings.mode === "simple" ? h.modeSimpleTitle : h.modeAdvancedTitle}</div>
+        <p>{settings.mode === "simple" ? h.modeSimpleText : h.modeAdvancedText}</p>
+        <button class="mode-switch" onclick={() => settings.setMode(settings.mode === "simple" ? "advanced" : "simple")}>
+          {settings.mode === "simple" ? h.switchToAdvanced : h.switchToSimple}<Icon name="chevronRight" size={13} />
+        </button>
+      </section>
+    </aside>
   </div>
 </div>
 
@@ -104,16 +177,30 @@
   .welcome {
     flex: 1;
     overflow: auto;
-    padding: 36px 32px;
+    padding: 32px 32px 40px;
   }
 
-  .main {
-    max-width: 880px;
+  .layout {
+    max-width: 1180px;
     margin: 0 auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 320px;
+    gap: 22px;
+    align-items: start;
+  }
+
+  .main,
+  .aside {
+    min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 20px;
+    gap: 18px;
     animation: rise var(--dur-slow) var(--ease-out) both;
+  }
+
+  .aside {
+    gap: 14px;
+    animation-delay: 60ms;
   }
 
   @keyframes rise {
@@ -141,7 +228,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 22px;
-    padding: 30px;
+    padding: 28px;
     border: 1.5px dashed var(--accent-soft-line);
     border-radius: 14px;
     background: var(--surface-2);
@@ -255,6 +342,9 @@
 
   .secondary {
     align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
     border: 1px solid var(--line-strong);
     background: var(--surface);
     color: var(--text-2);
@@ -273,6 +363,18 @@
     cursor: default;
   }
 
+  .clone {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .clone-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
   .recent {
     background: var(--surface);
     border: 1px solid var(--line);
@@ -284,33 +386,6 @@
     padding: 14px;
     font-size: 14px;
     font-weight: 600;
-  }
-
-  .clone {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .secondary {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .spinner {
-    width: 12px;
-    height: 12px;
-    border: 2px solid var(--line-strong);
-    border-top-color: var(--accent);
-    border-radius: 50%;
-    animation: spin 0.7s linear infinite;
-  }
-
-  @keyframes spin {
-    to {
-      transform: rotate(360deg);
-    }
   }
 
   .recent-row {
@@ -328,8 +403,8 @@
     flex: 1;
     min-width: 0;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
-    gap: 14px;
+    grid-template-columns: 8px minmax(90px, 1fr) minmax(0, 1.5fr) auto minmax(0, 0.8fr);
+    gap: 12px;
     align-items: center;
     height: 46px;
     padding: 0 14px;
@@ -338,8 +413,26 @@
     text-align: left;
   }
 
+  .status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--success);
+  }
+
+  .status-dot.changed {
+    background: var(--danger);
+  }
+
+  .status-dot.nogit {
+    background: var(--text-faint);
+  }
+
   .recent-name {
     font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .recent-path {
@@ -348,6 +441,25 @@
     white-space: nowrap;
     font-size: 11.5px;
     color: var(--text-muted);
+  }
+
+  .recent-state {
+    display: flex;
+  }
+
+  .recent-branch {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    font-size: 11.5px;
+    color: var(--text-muted);
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  .init-btn {
+    margin-right: 4px;
   }
 
   .recent-x {
@@ -370,6 +482,12 @@
     color: var(--danger);
   }
 
+  .recent-empty {
+    padding: 18px 14px 22px;
+    border-top: 1px solid var(--line);
+    color: var(--text-faint);
+  }
+
   .error {
     padding: 10px 14px;
     border-radius: var(--radius-md);
@@ -379,10 +497,54 @@
     user-select: text;
   }
 
-  .recent-empty {
-    padding: 18px 14px 22px;
-    border-top: 1px solid var(--line);
+  .kv {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    color: var(--text-muted);
+  }
+
+  .kv > :last-child {
+    color: var(--text);
+  }
+
+  .path-line {
+    font-size: 11px;
     color: var(--text-faint);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Always dark, in both themes: the mockup's contrast card. */
+  .mode-card {
+    background: #15101d;
+    border-color: #2b2239;
+    color: #f2eef8;
+  }
+
+  .mode-title {
+    font-size: 15px;
+    font-weight: 700;
+  }
+
+  .mode-card p {
+    margin: 0;
+    color: #b9b0c9;
+    font-size: 12.5px;
+  }
+
+  .mode-switch {
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #c4a8ff;
+    font-weight: 600;
   }
 
   .sr-only {
@@ -393,9 +555,24 @@
     clip: rect(0 0 0 0);
   }
 
+  @media (max-width: 1080px) {
+    .layout {
+      grid-template-columns: 1fr;
+    }
+  }
+
   @media (max-width: 720px) {
     .cards {
       grid-template-columns: 1fr;
+    }
+
+    .recent-open {
+      grid-template-columns: 8px minmax(0, 1fr) auto;
+    }
+
+    .recent-path,
+    .recent-branch {
+      display: none;
     }
   }
 </style>
