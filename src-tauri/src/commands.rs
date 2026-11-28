@@ -31,6 +31,11 @@ pub async fn repo_init(path: PathBuf, default_branch: Option<String>) -> Result<
 }
 
 #[tauri::command]
+pub async fn repo_clone(url: String, parent: PathBuf) -> Result<repo::RepoInfo> {
+    blocking(move || repo::clone(&url, &parent)).await
+}
+
+#[tauri::command]
 pub async fn repo_status(path: PathBuf) -> Result<status::Status> {
     blocking(move || status::status(&path)).await
 }

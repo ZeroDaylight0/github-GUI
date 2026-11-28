@@ -25,6 +25,7 @@ pub fn run() {
             commands::git_info,
             commands::repo_open,
             commands::repo_init,
+            commands::repo_clone,
             commands::repo_status,
             commands::repo_commit,
             commands::repo_files,

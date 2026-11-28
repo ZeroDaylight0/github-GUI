@@ -55,6 +55,14 @@ pub fn remotes(repo: &Path) -> Result<Vec<Remote>> {
 }
 
 pub fn inspect(path: &Path) -> Result<RepoInfo> {
+    // A dropped file means "the folder it lives in".
+    let parent;
+    let path = if path.is_file() {
+        parent = path.parent().map(Path::to_path_buf).unwrap_or_default();
+        parent.as_path()
+    } else {
+        path
+    };
     if !path.is_dir() {
         return Err(Error::Other(format!(
             "Folder not found: {}",
@@ -80,7 +88,82 @@ pub fn inspect(path: &Path) -> Result<RepoInfo> {
     })
 }
 
+/// Folder name git would pick for a clone URL: last path segment without `.git`.
+pub fn clone_dir_name(url: &str) -> Option<String> {
+    let trimmed = url.trim().trim_end_matches('/');
+    let last = trimmed.rsplit(['/', ':', '\\']).next()?;
+    let name = last.strip_suffix(".git").unwrap_or(last);
+    (!name.is_empty() && name != "." && name != "..").then(|| name.to_string())
+}
+
+/// Clones `url` into a new folder inside `parent` and returns the new repository.
+pub fn clone(url: &str, parent: &Path) -> Result<RepoInfo> {
+    let url = url.trim();
+    if url.is_empty() || url.starts_with('-') {
+        return Err(Error::Other(format!("Invalid repository URL: {url}")));
+    }
+    let name = clone_dir_name(url)
+        .ok_or_else(|| Error::Other(format!("Cannot work out a folder name from {url}")))?;
+    let dest = parent.join(&name);
+    if dest.exists() && std::fs::read_dir(&dest)?.next().is_some() {
+        return Err(Error::Other(format!(
+            "Folder already exists and is not empty: {}",
+            dest.display()
+        )));
+    }
+    let dest_str = dest.to_string_lossy().to_string();
+    run(parent, &["clone", "--", url, &dest_str])?;
+    inspect(&dest)
+}
+
 pub fn init(path: &Path, default_branch: &str) -> Result<RepoInfo> {
     run(path, &["init", "-b", default_branch])?;
     inspect(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn derives_clone_folder_names() {
+        assert_eq!(
+            clone_dir_name("https://github.com/a/b.git").as_deref(),
+            Some("b")
+        );
+        assert_eq!(
+            clone_dir_name("https://github.com/a/b/").as_deref(),
+            Some("b")
+        );
+        assert_eq!(
+            clone_dir_name("git@github.com:a/repo.git").as_deref(),
+            Some("repo")
+        );
+        assert_eq!(clone_dir_name("").as_deref(), None);
+    }
+
+    #[test]
+    fn clones_local_repo_and_opens_file_parent() {
+        let src = tempfile::tempdir().unwrap();
+        let s = src.path();
+        run(s, &["init", "-b", "main"]).unwrap();
+        run(s, &["config", "user.name", "T"]).unwrap();
+        run(s, &["config", "user.email", "t@x"]).unwrap();
+        fs::write(s.join("a.txt"), "a").unwrap();
+        run(s, &["add", "."]).unwrap();
+        run(s, &["commit", "-m", "init"]).unwrap();
+
+        let parent = tempfile::tempdir().unwrap();
+        let url = s.to_string_lossy().to_string();
+        let info = clone(&url, parent.path()).unwrap();
+        assert!(info.is_repo);
+        assert!(info.path.join("a.txt").exists());
+
+        // A file path resolves to its folder.
+        let via_file = inspect(&info.path.join("a.txt")).unwrap();
+        assert!(via_file.is_repo);
+
+        assert!(clone("--upload-pack=evil", parent.path()).is_err());
+    }
 }
