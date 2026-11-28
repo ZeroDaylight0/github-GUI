@@ -24,8 +24,9 @@ Grafit aims to suit solo developers and large companies alike. Status: ✅ done,
 - ✅ Fetch, pull (fast-forward only, merge, rebase) and push; publish a new branch
 - ✅ Create a repository (name, visibility, description, organization) and push to it; connect an existing remote; clone from your account
 - ✅ SSH: generate an ed25519 key and add it to the account
-- ⬜ README, `.gitignore` and license templates when creating a repository
-- ⬜ Hardware security keys (FIDO2 `sk-` keys)
+- ✅ README, `.gitignore` (ten languages and engines) and license (MIT, Apache 2.0, GPL 3.0, BSD, MPL, Unlicense) when publishing or later from the repository tools
+- ✅ SSH keys on hardware security keys (FIDO2 `ed25519-sk`)
+- ✅ Background fetch every 5, 15 or 60 minutes, paused offline and when minimized
 - 🔨 Missing Git: a download button today; a bundled portable Git is planned
 
 ## Stage 3. Advanced Git (0.3)
@@ -45,8 +46,9 @@ Grafit aims to suit solo developers and large companies alike. Status: ✅ done,
 - ✅ Hooks: list, turn on and off; their output in the command log
 - ✅ Patches: save a commit as a patch, apply patch files (`format-patch`, `am`, `apply`)
 - ✅ Git console with history (any git command)
-- ⬜ Single-line staging inside a hunk
-- ⬜ Git LFS file locking
+- ✅ Single-line staging: pick lines inside a hunk to stage, unstage or discard
+- ✅ Git LFS file locking: list, lock, unlock, force unlock
+- ✅ Co-authors (`Co-authored-by`) picked from the history, `commit.template` from git config
 
 ## Stage 4. Hosting and code review (0.3)
 
@@ -81,7 +83,8 @@ Grafit aims to suit solo developers and large companies alike. Status: ✅ done,
 - ✅ Accessibility: command palette, keyboard shortcuts, high-contrast theme
 - ⬜ Signed executables for Windows SmartScreen and macOS Gatekeeper ([plan](docs/SIGNING.md))
 - ⬜ NTLM and Kerberos proxy authentication
-- ⬜ Silent MSI install, Winget, Chocolatey, Scoop, Flatpak, Snap, rpm, AUR
+- 🔨 Package managers: a Scoop manifest today; Winget, Chocolatey, Flatpak, Snap, rpm and AUR planned
+- ⬜ Silent MSI install
 - ⬜ Full screen reader pass
 
 ## Stage 7. Notifications, appearance and updates (0.3)
@@ -93,7 +96,7 @@ Grafit aims to suit solo developers and large companies alike. Status: ✅ done,
 
 ## Quality and trust
 
-- ✅ CI: Windows and Linux builds, type checks, Rust tests on real repositories, `cargo audit`, `npm audit`
+- ✅ CI: Windows and Linux builds, type checks, Clippy with warnings as errors, Rust tests on real repositories, `cargo audit`, `npm audit`
 - ✅ End-to-end tests of the interface in Chromium
 - ✅ SBOM (CycloneDX) for npm and Rust dependencies in every release
 - ✅ Web demo of the real interface on GitHub Pages

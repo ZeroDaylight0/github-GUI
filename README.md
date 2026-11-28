@@ -41,16 +41,17 @@ How it is measured: [`bench/measure.ps1`](bench/measure.ps1) starts each app fre
 - **Pick exactly what to commit.** The whole project tree with search, filters and sorting. Tick files or folders, open the diff of any file, discard a whole file or just one part of it.
 - **Separate commits, the easy way.** Tick files, write a message, add the commit to the queue, then drag more files onto any queued commit with the mouse. Make all commits at once, or one commit for everything. Undo the last commit in one click.
 - **Sign in like in VS Code.** "Sign in with GitHub" opens the normal GitHub page in your browser (password, passkey, Google or SSO) and comes back by itself. Tokens work too, for GitHub, GitHub Enterprise, GitLab and Gitea/Forgejo. Tokens live only in the system keychain.
-- **Sync.** Fetch, pull (fast-forward only, merge or rebase) and push with ahead and behind counters. Publish a new repository to your account or organization in one dialog, clone straight from your account.
+- **Sync.** Fetch, pull (fast-forward only, merge or rebase) and push with ahead and behind counters that stay fresh thanks to a quiet background fetch. Publish a new repository to your account or organization in one dialog, with a README, a `.gitignore` for your language and a license if you want them. Clone straight from your account.
+- **Commit messages that carry more.** Quick type chips (`feat`, `fix`, …), ticket numbers from the branch name, co-authors picked from the history, and your `commit.template` from git config filled in for you.
 - **Safety nets.** Files such as `.env` and private keys are never ticked automatically, large files are flagged for Git LFS, destructive actions ask first, and every git command Grafit runs is shown in a live log.
 
 ### Power tools
 
-- **Line-level control.** Stage, unstage or discard single hunks, commit only what is staged, amend the last commit.
+- **Line-level control.** Stage, unstage or discard a single hunk or just the lines you pick, commit only what is staged, amend the last commit.
 - **Conflicts without leaving the app.** A banner shows a merge, rebase or cherry-pick that stopped; a three-way resolver shows yours, the common ancestor and the incoming version side by side with a live result.
 - **History you can rewrite.** Interactive rebase with drag and drop (keep, rename, squash, fixup, drop), cherry-pick, revert, reset, branch or tag from any commit, reflog with one-click restore.
 - **Know your code.** File history across renames and line-by-line blame.
-- **Repository tools.** Worktrees, submodules, Git LFS patterns, commit signing (SSH, GPG, S/MIME), hooks on and off, patches in and out, SSH key generation and upload, open in VS Code, JetBrains IDEs, Cursor, Zed or a terminal, and a git console for anything else.
+- **Repository tools.** Worktrees, submodules, Git LFS patterns and file locking, commit signing (SSH, GPG, S/MIME), hooks on and off, patches in and out, SSH keys (also on a FIDO2 hardware key) with upload to your account, open in VS Code, JetBrains IDEs, Cursor, Zed or a terminal, and a git console for anything else.
 
 ### Hosting and code review
 
@@ -83,17 +84,23 @@ How it is measured: [`bench/measure.ps1`](bench/measure.ps1) starts each app fre
 
 Get the latest version from [Releases](https://github.com/ZeroDaylight0/github-GUI/releases/latest).
 
-| System | File |
-| --- | --- |
-| Windows 10/11, 64-bit | `grafit-vX.Y.Z-windows-x64-setup.exe` or `…-x64-portable.exe` |
-| Windows 10/11, 32-bit (x86) | `grafit-vX.Y.Z-windows-x86-setup.exe` or `…-x86-portable.exe` |
-| macOS 11+, Intel and Apple Silicon | `grafit-vX.Y.Z-macos-universal.dmg` |
-| Linux, any distribution | `grafit-vX.Y.Z-linux-x86_64.AppImage` |
-| Debian, Ubuntu, Mint | `grafit-vX.Y.Z-linux-amd64.deb` |
+| System | Installer | Without installation |
+| --- | --- | --- |
+| Windows 10/11, 64-bit | [`grafit-v0.3.0-windows-x64-setup.exe`](https://github.com/ZeroDaylight0/github-GUI/releases/download/v0.3.0/grafit-v0.3.0-windows-x64-setup.exe) | [`grafit-v0.3.0-windows-x64-portable.exe`](https://github.com/ZeroDaylight0/github-GUI/releases/download/v0.3.0/grafit-v0.3.0-windows-x64-portable.exe) |
+| Windows 10/11, 32-bit (x86) | [`grafit-v0.3.0-windows-x86-setup.exe`](https://github.com/ZeroDaylight0/github-GUI/releases/download/v0.3.0/grafit-v0.3.0-windows-x86-setup.exe) | [`grafit-v0.3.0-windows-x86-portable.exe`](https://github.com/ZeroDaylight0/github-GUI/releases/download/v0.3.0/grafit-v0.3.0-windows-x86-portable.exe) |
+| macOS 11+, Intel and Apple Silicon | [`grafit-v0.3.0-macos-universal.dmg`](https://github.com/ZeroDaylight0/github-GUI/releases/download/v0.3.0/grafit-v0.3.0-macos-universal.dmg) | — |
+| Linux, any distribution | — | [`grafit-v0.3.0-linux-x86_64.AppImage`](https://github.com/ZeroDaylight0/github-GUI/releases/download/v0.3.0/grafit-v0.3.0-linux-x86_64.AppImage) |
+| Debian, Ubuntu, Mint | [`grafit-v0.3.0-linux-amd64.deb`](https://github.com/ZeroDaylight0/github-GUI/releases/download/v0.3.0/grafit-v0.3.0-linux-amd64.deb) | — |
+
+With [Scoop](https://scoop.sh) on Windows:
+
+```powershell
+scoop install https://raw.githubusercontent.com/ZeroDaylight0/github-GUI/main/packaging/scoop/grafit.json
+```
 
 The portable `.exe` runs without installation. Grafit uses the system Git: install it from [git-scm.com](https://git-scm.com/downloads) if you do not have it.
 
-Builds are not code-signed yet ([plan](docs/SIGNING.md)). On Windows, if SmartScreen appears, click **More info → Run anyway**; on macOS, right-click the app and choose **Open** the first time. Every release has SHA-256 checksums.
+Builds are not code-signed yet ([plan](docs/SIGNING.md)). On Windows, if SmartScreen appears, click **More info → Run anyway**; on macOS, right-click the app and choose **Open** the first time. Every release has [SHA-256 checksums](https://github.com/ZeroDaylight0/github-GUI/releases/download/v0.3.0/grafit-v0.3.0-SHA256SUMS.txt) and a software bill of materials.
 
 ## Live demo
 
@@ -125,9 +132,10 @@ Grafit — быстрый клиент Git, GitHub, GitLab и Gitea для Windo
 - Дерево всего проекта: отмечаете файлы и папки, смотрите изменения, отменяете файл целиком или только его часть.
 - Отдельные коммиты через очередь, файлы можно перетаскивать мышкой в нужный коммит. Отмена последнего коммита одной кнопкой.
 - Вход через GitHub в браузере, как в VS Code, или по токену; GitHub Enterprise, GitLab и Gitea. Токены только в системном хранилище.
-- Fetch, pull и push, публикация репозитория, клонирование из своего аккаунта.
-- Построчное добавление в коммит, 3-way разрешение конфликтов, интерактивный rebase перетаскиванием, reflog, blame и история файла.
-- Worktree, подмодули, Git LFS, подпись коммитов, хуки, патчи, SSH-ключи, консоль git.
+- Fetch, pull и push, fetch в фоне, публикация репозитория с README, .gitignore и лицензией, клонирование из своего аккаунта.
+- Соавторы коммита, номер задачи из названия ветки, шаблон сообщения из настроек git.
+- Добавление в коммит отдельных кусков и даже отдельных строк, 3-way разрешение конфликтов, интерактивный rebase перетаскиванием, reflog, blame и история файла.
+- Worktree, подмодули, Git LFS с блокировкой файлов, подпись коммитов, хуки, патчи, SSH-ключи (в том числе на аппаратном ключе FIDO2), консоль git.
 - Pull request: файлы, комментарии к строкам, одобрение и слияние прямо в программе. Задачи, CI, релизы.
 - Liquid Glass, восемь встроенных фонов или своя картинка, темы, цвета, шрифты, палитра команд, звуки уведомлений.
 - Для компаний: прокси, корпоративный сертификат, офлайн-режим, политика администратора, без телеметрии.

@@ -52,6 +52,7 @@ Administrators can place a policy file at `%ProgramData%\Grafit\policy.json` (Wi
   "checkUpdates": false,
   "defaultBranch": "main",
   "fetchOnOpen": true,
+  "autoFetchMinutes": 15,
   "ticketUrl": "https://jira.company.com/browse/{id}",
   "confirmDangerous": true
 }
