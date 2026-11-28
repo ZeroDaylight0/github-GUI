@@ -193,15 +193,24 @@ pub fn ssh_keys() -> Result<Vec<SshKey>> {
 }
 
 /// Creates a new ed25519 key pair with `ssh-keygen` (never overwrites an existing key).
+/// With `security_key`, the private key lives on a FIDO2 hardware key (YubiKey and
+/// similar, `ed25519-sk`): ssh-keygen asks to touch the key while it is created.
 #[tauri::command]
-pub fn ssh_generate(comment: String, passphrase: Option<String>) -> Result<SshKey> {
+pub fn ssh_generate(
+    comment: String,
+    passphrase: Option<String>,
+    security_key: Option<bool>,
+) -> Result<SshKey> {
+    let sk = security_key.unwrap_or(false);
+    let kind = if sk { "ed25519-sk" } else { "ed25519" };
+    let base = if sk { "id_ed25519_sk" } else { "id_ed25519" };
     let dir = ssh_dir()?;
     std::fs::create_dir_all(&dir)?;
-    let mut file = dir.join("id_ed25519");
+    let mut file = dir.join(base);
     let mut n = 1;
     while file.exists() || file.with_extension("pub").exists() {
         file = dir.join(format!(
-            "id_ed25519_grafit{}",
+            "{base}_grafit{}",
             if n == 1 { String::new() } else { n.to_string() }
         ));
         n += 1;
@@ -212,7 +221,7 @@ pub fn ssh_generate(comment: String, passphrase: Option<String>) -> Result<SshKe
     let mut cmd = Command::new(keygen);
     cmd.args([
         "-t",
-        "ed25519",
+        kind,
         "-q",
         "-C",
         comment.trim(),
@@ -223,9 +232,13 @@ pub fn ssh_generate(comment: String, passphrase: Option<String>) -> Result<SshKe
     .arg(&file);
     let out = no_window(&mut cmd).output()?;
     if !out.status.success() {
-        return Err(Error::Other(
-            String::from_utf8_lossy(&out.stderr).trim().to_string(),
-        ));
+        let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        if sk {
+            return Err(Error::Other(format!(
+                "Could not create the key on the security key. Plug it in, touch it when it blinks, and use OpenSSH 8.2 or newer. {err}"
+            )));
+        }
+        return Err(Error::Other(err));
     }
     let pub_path = PathBuf::from(format!("{}.pub", file.display()));
     read_keys(&dir)

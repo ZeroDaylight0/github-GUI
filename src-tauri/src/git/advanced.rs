@@ -571,6 +571,122 @@ pub fn lfs_pull(repo: &Path, envs: &[(String, String)]) -> Result<String> {
     run_env(repo, &["lfs", "pull"], envs)
 }
 
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct LfsLock {
+    pub id: String,
+    pub path: String,
+    pub owner: String,
+    pub locked_at: String,
+}
+
+/// Parses `git lfs locks --json`.
+pub fn parse_lfs_locks(json: &str) -> Vec<LfsLock> {
+    let v: serde_json::Value = serde_json::from_str(json.trim()).unwrap_or_default();
+    v.as_array()
+        .map(|a| {
+            a.iter()
+                .map(|l| LfsLock {
+                    id: l["id"].as_str().unwrap_or_default().to_string(),
+                    path: l["path"].as_str().unwrap_or_default().to_string(),
+                    owner: l["owner"]["name"].as_str().unwrap_or_default().to_string(),
+                    locked_at: l["locked_at"].as_str().unwrap_or_default().to_string(),
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Files locked on the server (Git LFS file locking), so two people do not edit one binary file.
+pub fn lfs_locks(repo: &Path, envs: &[(String, String)]) -> Result<Vec<LfsLock>> {
+    Ok(parse_lfs_locks(&run_env(
+        repo,
+        &["lfs", "locks", "--json"],
+        envs,
+    )?))
+}
+
+pub fn lfs_lock(
+    repo: &Path,
+    file: &str,
+    unlock: bool,
+    force: bool,
+    envs: &[(String, String)],
+) -> Result<()> {
+    check_arg(file, "file")?;
+    let mut args = vec!["lfs", if unlock { "unlock" } else { "lock" }];
+    if unlock && force {
+        args.push("--force");
+    }
+    args.push("--");
+    args.push(file);
+    run_env(repo, &args, envs)?;
+    Ok(())
+}
+
+// ---- Commit message helpers -----------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Person {
+    pub name: String,
+    pub email: String,
+    /// Commits by this person in the scanned history.
+    pub commits: u32,
+}
+
+/// Parses `git log --format=%aN%x00%aE` into people, most commits first.
+pub fn parse_people(out: &str) -> Vec<Person> {
+    let mut map: std::collections::HashMap<String, Person> = Default::default();
+    for line in out.lines() {
+        let Some((name, email)) = line.split_once('\0') else {
+            continue;
+        };
+        let (name, email) = (name.trim(), email.trim());
+        if name.is_empty() || email.is_empty() {
+            continue;
+        }
+        map.entry(email.to_ascii_lowercase())
+            .and_modify(|p| p.commits += 1)
+            .or_insert(Person {
+                name: name.to_string(),
+                email: email.to_string(),
+                commits: 1,
+            });
+    }
+    let mut v: Vec<Person> = map.into_values().collect();
+    v.sort_by(|a, b| b.commits.cmp(&a.commits).then(a.name.cmp(&b.name)));
+    v
+}
+
+/// People who committed recently, for the co-author picker.
+pub fn people(repo: &Path) -> Result<Vec<Person>> {
+    let out = run_raw(repo, &["log", "-n", "3000", "--format=%aN%x00%aE"])?;
+    if !out.status.success() {
+        return Ok(Vec::new()); // no commits yet
+    }
+    Ok(parse_people(&String::from_utf8_lossy(&out.stdout)))
+}
+
+/// Text of the file set in `commit.template`, without `#` comment lines.
+pub fn commit_template(repo: &Path) -> Result<Option<String>> {
+    let out = run_raw(repo, &["config", "--path", "--get", "commit.template"])?;
+    let file = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if !out.status.success() || file.is_empty() {
+        return Ok(None);
+    }
+    let mut p = std::path::PathBuf::from(&file);
+    if p.is_relative() {
+        p = repo.join(p);
+    }
+    let Ok(text) = std::fs::read_to_string(&p) else {
+        return Ok(None);
+    };
+    let body: Vec<&str> = text.lines().filter(|l| !l.starts_with('#')).collect();
+    let t = body.join("\n").trim_end().to_string();
+    Ok(if t.trim().is_empty() { None } else { Some(t) })
+}
+
 // ---- Signing ---------------------------------------------------------------------
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1030,5 +1146,64 @@ mod tests {
         commit(dst.path(), "a.txt", "a\n", "first");
         apply_patch_file(dst.path(), Path::new(&files[0])).unwrap();
         assert_eq!(subjects(dst.path())[0], "second");
+    }
+    #[test]
+    fn people_and_commit_template() {
+        let dir = repo();
+        let p = dir.path();
+        assert!(people(p).unwrap().is_empty());
+        commit(
+            p, "a.txt", "a
+", "one",
+        );
+        commit(
+            p, "a.txt", "b
+", "two",
+        );
+        let list = people(p).unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].email, "t@x");
+        assert_eq!(list[0].commits, 2);
+
+        assert_eq!(commit_template(p).unwrap(), None);
+        fs::write(
+            p.join("tmpl.txt"),
+            "feat: 
+
+# explain why
+Refs: 
+",
+        )
+        .unwrap();
+        run(p, &["config", "commit.template", "tmpl.txt"]).unwrap();
+        assert_eq!(
+            commit_template(p).unwrap().as_deref(),
+            Some(
+                "feat: 
+
+Refs:"
+            )
+        );
+    }
+
+    #[test]
+    fn parses_people_and_locks() {
+        let v = parse_people(
+            "A a@x
+B b@x
+A again A@X
+ 
+",
+        );
+        assert_eq!(v[0].name, "A");
+        assert_eq!(v[0].commits, 2);
+        assert_eq!(v.len(), 2);
+
+        let locks = parse_lfs_locks(
+            r#"[{"id":"3","path":"art/hero.psd","owner":{"name":"dev-a"},"locked_at":"2026-11-28T10:00:00Z"}]"#,
+        );
+        assert_eq!(locks[0].path, "art/hero.psd");
+        assert_eq!(locks[0].owner, "dev-a");
+        assert!(parse_lfs_locks("not json").is_empty());
     }
 }

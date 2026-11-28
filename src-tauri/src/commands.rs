@@ -374,6 +374,39 @@ pub async fn lfs_pull(state: State<'_, Accounts>, path: PathBuf) -> Result<Strin
 }
 
 #[tauri::command]
+pub async fn lfs_locks(
+    state: State<'_, Accounts>,
+    path: PathBuf,
+) -> Result<Vec<advanced::LfsLock>> {
+    crate::net::ensure_online()?;
+    let envs = hosting::git_env(&state, &path);
+    blocking(move || advanced::lfs_locks(&path, &envs)).await
+}
+
+#[tauri::command]
+pub async fn lfs_lock(
+    state: State<'_, Accounts>,
+    path: PathBuf,
+    file: String,
+    unlock: bool,
+    force: bool,
+) -> Result<()> {
+    crate::net::ensure_online()?;
+    let envs = hosting::git_env(&state, &path);
+    blocking(move || advanced::lfs_lock(&path, &file, unlock, force, &envs)).await
+}
+
+#[tauri::command]
+pub async fn repo_people(path: PathBuf) -> Result<Vec<advanced::Person>> {
+    blocking(move || advanced::people(&path)).await
+}
+
+#[tauri::command]
+pub async fn commit_template(path: PathBuf) -> Result<Option<String>> {
+    blocking(move || advanced::commit_template(&path)).await
+}
+
+#[tauri::command]
 pub async fn signing_get(path: PathBuf) -> Result<advanced::Signing> {
     blocking(move || advanced::signing_get(&path)).await
 }

@@ -6,6 +6,7 @@ mod hosting;
 mod net;
 mod oauth;
 mod system;
+mod templates;
 mod tray;
 mod watcher;
 
@@ -72,6 +73,11 @@ pub fn run() {
             hosting::hosting_create_pull,
             hosting::hosting_user_repos,
             hosting::hosting_publish,
+            templates::repo_starter_files,
+            commands::lfs_locks,
+            commands::lfs_lock,
+            commands::repo_people,
+            commands::commit_template,
             commands::file_diff,
             commands::patch_apply,
             commands::operation_state,
