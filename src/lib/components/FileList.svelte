@@ -5,6 +5,7 @@
   import { buildTree, flatten, type Row, type TreeFolder } from "$lib/git/tree";
   import { looksSecret, needsLfs } from "$lib/git/checks";
   import Icon from "./Icon.svelte";
+  import { shortcuts } from "$lib/stores/shortcuts.svelte";
 
   type Filter = "pending" | "changed" | "added" | "deleted" | "conflicts" | "all";
   type Sort = "path" | "name" | "status" | "size";
@@ -14,6 +15,8 @@
   const t = $derived(i18n.t.files);
 
   let query = $state("");
+  let searchInput: HTMLInputElement | undefined = $state();
+  $effect(() => shortcuts.on("focusSearch", () => searchInput?.focus()));
   let filter = $state<Filter>("all");
   let sort = $state<Sort>("path");
   // Folders with changes start open, untouched folders start closed; the user's clicks override both.
@@ -160,7 +163,7 @@
     <label class="search">
       <Icon name="search" />
       <span class="sr-only">{t.search}</span>
-      <input placeholder={t.search} bind:value={query} />
+      <input bind:this={searchInput} placeholder={t.search} bind:value={query} />
     </label>
     {#each filters as f (f.id)}
       {#if f.id === "all" || counts[f.id] > 0}
@@ -398,7 +401,7 @@
     grid-template-columns: 18px minmax(0, 1fr) auto 18px;
     align-items: center;
     gap: 8px;
-    height: 32px;
+    height: var(--row-h, 32px);
     padding-right: 12px;
     border-radius: 6px;
     color: var(--text-2);

@@ -1,6 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
 import { api, isTauri, type RepoInfo, type Status } from "$lib/api";
+import { settings } from "$lib/stores/settings.svelte";
 
 export interface RecentProject {
   path: string;
@@ -40,9 +41,14 @@ class Project {
     }
   }
 
+  /** Re-applies the watcher after the "watch folder" setting changes. */
+  rewatch() {
+    this.watch();
+  }
+
   private watch() {
     if (!isTauri) return;
-    if (this.repo?.isRepo) invoke("watch_repo", { path: this.repo.path }).catch(() => {});
+    if (this.repo?.isRepo && settings.autoRefresh) invoke("watch_repo", { path: this.repo.path }).catch(() => {});
     else invoke("unwatch_repo").catch(() => {});
   }
 
@@ -67,7 +73,7 @@ class Project {
     if (!this.repo) return;
     this.loading = true;
     try {
-      this.repo = await api.repoInit(this.repo.path);
+      this.repo = await api.repoInit(this.repo.path, settings.defaultBranch);
       this.watch();
       await this.refresh();
     } catch (e) {

@@ -6,6 +6,8 @@
   import { i18n, fmt } from "$lib/i18n/index.svelte";
   import { baseName } from "$lib/git/checks";
   import Icon from "./Icon.svelte";
+  import { settings } from "$lib/stores/settings.svelte";
+  import { shortcuts } from "$lib/stores/shortcuts.svelte";
 
   interface Group {
     id: number;
@@ -17,18 +19,22 @@
     files,
     selected,
     busy = false,
+    described = $bindable(false),
     oncommit,
   }: {
     files: FileChange[];
     selected: SvelteSet<string>;
     busy?: boolean;
+    /** True once every commit about to be made has a message (drives the step guide). */
+    described?: boolean;
     oncommit: (plans: CommitPlan[], push: boolean) => void;
   } = $props();
 
   const t = $derived(i18n.t.commit);
-  const templates = ["init", "feat", "fix", "docs", "refactor", "style", "test", "chore"];
+  const templates = $derived(settings.templates);
 
-  let mode = $state<"single" | "split">("single");
+  let mode = $state<"single" | "split">(settings.commitMode);
+  let messageInput: HTMLInputElement | undefined = $state();
   let message = $state("");
   let description = $state("");
   let groups = $state<Group[]>([]);
@@ -136,6 +142,18 @@
     oncommit(plans(), push);
   }
 
+  $effect(() => {
+    described = mode === "single" ? message.trim().length > 0 : splitReady;
+  });
+
+  // Ctrl+Enter commits; without a message it puts the cursor where the message goes.
+  $effect(() =>
+    shortcuts.on("commit", () => {
+      if (ready) submit(false);
+      else if (mode === "single") messageInput?.focus();
+    }),
+  );
+
   export function reset() {
     message = "";
     description = "";
@@ -165,7 +183,7 @@
         </div>
         <label class="field">
           {t.message}
-          <input bind:value={message} placeholder="feat: …" />
+          <input bind:this={messageInput} bind:value={message} placeholder="feat: …" />
         </label>
         <label class="field">
           {t.description}
@@ -220,11 +238,16 @@
   </div>
 
   <div class="foot">
-    <button class="primary" disabled={!ready} onclick={() => submit(true)}>
-      <Icon name="up" />
-      {mode === "single" ? t.commitAndPush : fmt(t.pushN, { n: splitPlans.length })}
+    <!-- Push arrives with account sign-in; until then the main action is an honest local commit. -->
+    <button
+      class="primary"
+      disabled={!ready}
+      title={shortcuts.map.commit ? `${t.commitOnly} (${shortcuts.map.commit})` : t.commitOnly}
+      onclick={() => submit(false)}
+    >
+      <Icon name="check" />
+      {mode === "single" ? t.commitOnly : fmt(t.commitN, { n: splitPlans.length })}
     </button>
-    <button class="secondary" disabled={!ready} onclick={() => submit(false)}>{t.commitOnly}</button>
   </div>
 </section>
 
@@ -506,17 +529,7 @@
     transform: translateY(1px);
   }
 
-  .secondary {
-    height: 42px;
-    padding: 0 14px;
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius-md);
-    background: var(--surface);
-    color: var(--text-2);
-  }
-
-  .primary:disabled,
-  .secondary:disabled {
+  .primary:disabled {
     opacity: 0.45;
     cursor: default;
   }

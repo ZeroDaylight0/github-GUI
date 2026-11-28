@@ -12,6 +12,7 @@
   import HistoryView from "./HistoryView.svelte";
   import BranchesView from "./BranchesView.svelte";
   import { settings } from "$lib/stores/settings.svelte";
+  import { shortcuts } from "$lib/stores/shortcuts.svelte";
 
   type View = "changes" | "history" | "branches";
   let view = $state<View>("changes");
@@ -28,6 +29,7 @@
 
   // The whole project: pending changes plus every other file, shown as unchanged.
   const entries = $derived.by((): FileChange[] => {
+    if (!settings.showUnchanged) return files;
     const changed = new Set(files.map((f) => f.path));
     const rest: FileChange[] = project.allFiles
       .filter((p) => !changed.has(p))
@@ -71,6 +73,31 @@
       busy = false;
     }
   }
+
+  let described = $state(false);
+  const guide = $derived([
+    { title: i18n.t.guide.step1, hint: i18n.t.guide.step1Hint, done: selected.size > 0 },
+    { title: i18n.t.guide.step2, hint: i18n.t.guide.step2Hint, done: described },
+    { title: i18n.t.guide.step3, hint: i18n.t.guide.step3Hint, done: false },
+  ]);
+  const activeStep = $derived(guide.findIndex((s) => !s.done));
+
+  const keyHint = (id: Parameters<typeof shortcuts.on>[0]) => (shortcuts.map[id] ? ` (${shortcuts.map[id]})` : "");
+
+  $effect(() => {
+    const showTab = (v: View) => () => {
+      if (!repo.isRepo) return;
+      if (v !== "changes" && settings.mode !== "advanced") settings.setMode("advanced");
+      view = v;
+    };
+    const off = [
+      shortcuts.on("refresh", () => project.refresh()),
+      shortcuts.on("tabChanges", showTab("changes")),
+      shortcuts.on("tabHistory", showTab("history")),
+      shortcuts.on("tabBranches", showTab("branches")),
+    ];
+    return () => off.forEach((f) => f());
+  });
 
   async function changeFolder() {
     const path = await pickFolder();
@@ -120,10 +147,12 @@
           {/if}
         </div>
       </div>
-      <button class="ghost" onclick={() => project.refresh()} disabled={!repo.isRepo}>
+      <button class="ghost" onclick={() => project.refresh()} disabled={!repo.isRepo} title={t.refresh + keyHint("refresh")}>
         <Icon name="sync" />{t.refresh}
       </button>
-      <button class="ghost" onclick={changeFolder}><Icon name="folder" />{t.changeFolder}</button>
+      <button class="ghost" onclick={changeFolder} title={t.changeFolder + keyHint("openFolder")}>
+        <Icon name="folder" />{t.changeFolder}
+      </button>
     </header>
 
     {#if notice}
@@ -166,9 +195,32 @@
       {:else if settings.mode === "advanced" && view === "branches"}
         <BranchesView />
       {:else}
+        {#if settings.showHints && settings.mode === "simple"}
+          <ol class="guide" aria-label={i18n.t.guide.step1}>
+            {#if files.length === 0}
+              <li class="guide-empty"><Icon name="info" size={15} />{i18n.t.guide.noChanges}</li>
+            {:else}
+              {#each guide as step, i (i)}
+                <li class="step" class:done={step.done} class:current={i === activeStep}>
+                  <span class="num">{#if step.done}<Icon name="check" size={13} stroke={2.4} />{:else}{i + 1}{/if}</span>
+                  <span class="step-text">
+                    <span class="step-title">{step.title}</span>
+                    <span class="step-hint">{step.hint}</span>
+                  </span>
+                </li>
+                {#if i < guide.length - 1}<li class="sep" aria-hidden="true"></li>{/if}
+              {/each}
+            {/if}
+            <li class="guide-x">
+              <button aria-label={i18n.t.guide.hide} title={i18n.t.guide.hide} onclick={() => settings.update("showHints", false)}>
+                <Icon name="close" size={13} />
+              </button>
+            </li>
+          </ol>
+        {/if}
         <div class="work">
           <FileList files={entries} {selected} />
-          <CommitPanel bind:this={panel} {files} {selected} {busy} oncommit={commit} />
+          <CommitPanel bind:this={panel} bind:described {files} {selected} {busy} oncommit={commit} />
         </div>
       {/if}
     {/if}
@@ -428,6 +480,109 @@
 
   .primary:hover {
     background: var(--accent-hover);
+  }
+
+  .guide {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    padding: 10px 12px;
+    list-style: none;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+  }
+
+  .step {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    flex: 1;
+    opacity: 0.55;
+    transition: opacity var(--dur-med);
+  }
+
+  .step.current,
+  .step.done {
+    opacity: 1;
+  }
+
+  .num {
+    width: 24px;
+    height: 24px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    font-size: 12px;
+    font-weight: 700;
+    background: var(--surface-2);
+    border: 1px solid var(--line-strong);
+    color: var(--text-muted);
+    transition:
+      background-color var(--dur-med),
+      color var(--dur-med);
+  }
+
+  .step.current .num {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--on-accent);
+  }
+
+  .step.done .num {
+    background: var(--success-soft);
+    border-color: transparent;
+    color: var(--success);
+  }
+
+  .step-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .step-title {
+    font-weight: 600;
+  }
+
+  .step-hint {
+    font-size: 0.9em;
+    color: var(--text-faint);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sep {
+    width: 24px;
+    height: 1px;
+    flex: none;
+    background: var(--line-strong);
+  }
+
+  .guide-empty {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--text-muted);
+  }
+
+  .guide-x button {
+    display: flex;
+    padding: 4px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-faint);
+  }
+
+  .guide-x button:hover {
+    color: var(--text);
+    background: var(--surface-2);
   }
 
   .tabs {

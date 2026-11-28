@@ -3,6 +3,7 @@
   import { i18n, fmt } from "$lib/i18n/index.svelte";
   import { project } from "$lib/stores/project.svelte";
   import Icon from "./Icon.svelte";
+  import { settings } from "$lib/stores/settings.svelte";
 
   const t = $derived(i18n.t.advanced);
 
@@ -53,7 +54,7 @@
   const checkout = (b: Branch) => act(() => api.branchCheckout(project.repo!.path, b.name));
 
   function remove(b: Branch) {
-    if (confirming !== b.name && forceFor !== b.name) {
+    if (settings.confirmDangerous && confirming !== b.name && forceFor !== b.name) {
       confirming = b.name;
       return;
     }

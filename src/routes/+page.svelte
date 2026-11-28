@@ -7,18 +7,10 @@
   import StatusBar from "$lib/components/StatusBar.svelte";
   import { project } from "$lib/stores/project.svelte";
   import { ui } from "$lib/stores/ui.svelte";
-  import { onFolderDrop } from "$lib/folders";
+  import { shortcuts } from "$lib/stores/shortcuts.svelte";
+  import { onFolderDrop, pickFolder } from "$lib/folders";
 
   let dragging = $state(false);
-
-  function onKey(e: KeyboardEvent) {
-    if (e.ctrlKey && e.key === ",") {
-      e.preventDefault();
-      ui.toggleSettings();
-    } else if (e.key === "Escape" && ui.settingsOpen) {
-      ui.closeSettings();
-    }
-  }
 
   onMount(() => {
     project.init();
@@ -30,11 +22,19 @@
         project.open(paths[0]);
       }
     }).then((u) => (unlisten = u));
-    return () => unlisten();
+    const off = shortcuts.on("openFolder", async () => {
+      const path = await pickFolder();
+      if (path) {
+        ui.closeSettings();
+        await project.open(path);
+      }
+    });
+    return () => {
+      unlisten();
+      off();
+    };
   });
 </script>
-
-<svelte:window onkeydown={onKey} />
 
 <div class="page">
   {#if ui.settingsOpen}
