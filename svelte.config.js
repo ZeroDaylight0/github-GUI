@@ -4,6 +4,7 @@
 // See: https://v2.tauri.app/start/frontend/sveltekit/ for more info
 import adapter from "@sveltejs/adapter-static";
 import { vitePreprocess } from "@sveltejs/vite-plugin-svelte";
+import process from "node:process";
 
 /** @type {import('@sveltejs/kit').Config} */
 const config = {
@@ -12,6 +13,8 @@ const config = {
     adapter: adapter({
       fallback: "index.html",
     }),
+    // The web demo on GitHub Pages lives under /<repository>/.
+    paths: { base: process.env.BASE_PATH ?? "" },
   },
 };
 

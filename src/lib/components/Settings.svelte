@@ -48,7 +48,7 @@
     reader.readAsDataURL(file);
   }
   let git = $state<GitBinary | null>(null);
-  let version = $state("0.1.0");
+  let version = $state(__APP_VERSION__);
   let newTemplate = $state("");
   let message = $state<{ ok: boolean; text: string } | null>(null);
   let imageInput: HTMLInputElement | undefined = $state();

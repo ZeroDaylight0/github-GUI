@@ -1,6 +1,6 @@
 {
   "name": "grafit",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Fast cross-platform desktop client for Git, GitHub, GitLab and Gitea",
   "type": "module",
   "scripts": {
