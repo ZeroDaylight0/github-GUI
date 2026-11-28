@@ -3,7 +3,7 @@
 //! GitHub and GitHub Enterprise are fully supported; Gitea and Forgejo share most of the
 //! GitHub REST shape, so pull requests, issues and releases work there too.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -141,7 +141,7 @@ fn guess_provider(host: &str) -> Provider {
     }
 }
 
-fn target(state: &Accounts, path: &PathBuf) -> Result<Target> {
+fn target(state: &Accounts, path: &Path) -> Result<Target> {
     let remotes = repo::remotes(path)?;
     let chosen = sync::current_remote(path)?;
     let url = remotes
@@ -1203,7 +1203,7 @@ pub async fn hosting_add_ssh_key(
 }
 
 /// Credentials for git network commands in `path`, from the account matching its remote host.
-pub fn git_env(state: &Accounts, path: &PathBuf) -> Vec<(String, String)> {
+pub fn git_env(state: &Accounts, path: &Path) -> Vec<(String, String)> {
     let Ok(remotes) = repo::remotes(path) else {
         return Vec::new();
     };

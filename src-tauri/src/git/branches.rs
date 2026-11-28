@@ -83,10 +83,10 @@ pub fn checkout(repo: &Path, name: &str) -> Result<()> {
 
 pub fn create(repo: &Path, name: &str, checkout: bool, start: Option<&str>) -> Result<()> {
     validate(repo, name)?;
-    if let Some(s) = start {
-        if s.is_empty() || s.starts_with('-') {
-            return Err(Error::Other(format!("Invalid start point: {s}")));
-        }
+    if let Some(s) = start
+        && (s.is_empty() || s.starts_with('-'))
+    {
+        return Err(Error::Other(format!("Invalid start point: {s}")));
     }
     let mut args = if checkout {
         vec!["switch", "-c", name]

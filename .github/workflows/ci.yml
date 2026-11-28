@@ -56,6 +56,9 @@ jobs:
       - name: Rust format
         working-directory: src-tauri
         run: cargo fmt --check
+      - name: Rust lints
+        working-directory: src-tauri
+        run: cargo clippy --all-targets --locked -- -D warnings
       - name: Rust tests
         working-directory: src-tauri
         run: cargo test --locked

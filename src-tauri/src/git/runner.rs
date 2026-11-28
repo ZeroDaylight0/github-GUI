@@ -42,15 +42,15 @@ fn bundled_candidate() -> Option<PathBuf> {
 }
 
 fn locate() -> Option<GitBinary> {
-    if let Some(custom) = std::env::var_os("GRAFIT_GIT") {
-        if let Some(found) = probe(Path::new(&custom), "system") {
-            return Some(found);
-        }
+    if let Some(custom) = std::env::var_os("GRAFIT_GIT")
+        && let Some(found) = probe(Path::new(&custom), "system")
+    {
+        return Some(found);
     }
-    if let Ok(path) = which::which("git") {
-        if let Some(found) = probe(&path, "system") {
-            return Some(found);
-        }
+    if let Ok(path) = which::which("git")
+        && let Some(found) = probe(&path, "system")
+    {
+        return Some(found);
     }
     bundled_candidate().and_then(|p| probe(&p, "bundled"))
 }

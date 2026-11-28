@@ -107,14 +107,14 @@ pub fn read_file(repo: &Path, file: &str) -> Result<String> {
     // For the three-way view every conflict also needs the common ancestor ("base").
     // Rewrite the markers in diff3 style when the file still has git's untouched markers.
     let conflicted = text.contains("<<<<<<<") && !text.contains("|||||||");
-    if conflicted && operation_state(repo)?.conflicts.iter().any(|c| c == file) {
-        if run_raw(repo, &["checkout", "--conflict=diff3", "--", file])?
+    if conflicted
+        && operation_state(repo)?.conflicts.iter().any(|c| c == file)
+        && run_raw(repo, &["checkout", "--conflict=diff3", "--", file])?
             .status
             .success()
-        {
-            let bytes = std::fs::read(&p)?;
-            return Ok(String::from_utf8_lossy(&bytes).into_owned());
-        }
+    {
+        let bytes = std::fs::read(&p)?;
+        return Ok(String::from_utf8_lossy(&bytes).into_owned());
     }
     Ok(text)
 }
@@ -400,15 +400,15 @@ pub fn parse_blame(out: &str) -> Vec<BlameLine> {
         } else {
             let mut parts = l.split_whitespace();
             if let (Some(oid), Some(_orig), Some(fin)) = (parts.next(), parts.next(), parts.next())
+                && oid.len() == 40
+                && oid.chars().all(|c| c.is_ascii_hexdigit())
             {
-                if oid.len() == 40 && oid.chars().all(|c| c.is_ascii_hexdigit()) {
-                    cur_oid = oid.to_string();
-                    cur_line = fin.parse().unwrap_or(0);
-                    if let Some(m) = meta.get(&cur_oid) {
-                        author = m.0.clone();
-                        time = m.1;
-                        summary = m.2.clone();
-                    }
+                cur_oid = oid.to_string();
+                cur_line = fin.parse().unwrap_or(0);
+                if let Some(m) = meta.get(&cur_oid) {
+                    author = m.0.clone();
+                    time = m.1;
+                    summary = m.2.clone();
                 }
             }
         }

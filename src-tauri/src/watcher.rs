@@ -47,10 +47,10 @@ pub fn watch_repo(
     let mut debouncer = new_debouncer(
         Duration::from_millis(350),
         move |res: DebounceEventResult| {
-            if let Ok(events) = res {
-                if events.iter().any(|e| !is_noise(&root, &e.path)) {
-                    let _ = handle.emit("repo-changed", root.to_string_lossy().to_string());
-                }
+            if let Ok(events) = res
+                && events.iter().any(|e| !is_noise(&root, &e.path))
+            {
+                let _ = handle.emit("repo-changed", root.to_string_lossy().to_string());
             }
         },
     )

@@ -331,10 +331,8 @@ pub fn account_remove(app: AppHandle, state: State<'_, Accounts>, id: String) ->
     let mut list = state.0.lock().map_err(|e| Error::Other(e.to_string()))?;
     let was_default = list.iter().any(|a| a.id == id && a.is_default);
     list.retain(|a| a.id != id);
-    if was_default {
-        if let Some(first) = list.first_mut() {
-            first.is_default = true;
-        }
+    if was_default && let Some(first) = list.first_mut() {
+        first.is_default = true;
     }
     if let Ok(e) = entry(&id) {
         let _ = e.delete_credential();
