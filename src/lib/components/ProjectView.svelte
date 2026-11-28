@@ -18,6 +18,33 @@
   import { ui } from "$lib/stores/ui.svelte";
   import DiffDialog from "./DiffDialog.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
+  import ConflictDialog from "./ConflictDialog.svelte";
+  import FileHistoryDialog from "./FileHistoryDialog.svelte";
+  import type { OperationState } from "$lib/api";
+
+  let historyOf = $state<string | null>(null);
+  let op = $state<OperationState>({ kind: null, conflicts: [] });
+  let conflictsOpen = $state(false);
+
+  async function loadOp() {
+    if (!project.repo?.isRepo) return;
+    op = await api.operationState(project.repo.path).catch(() => ({ kind: null, conflicts: [] }) as OperationState);
+  }
+
+  $effect(() => {
+    void project.status;
+    loadOp();
+  });
+
+  async function continueOp() {
+    const ok = await project.op(i18n.t.hub.opFailed, (p) => api.operationContinue(p), i18n.t.hub.continued);
+    if (ok) await loadOp();
+  }
+
+  async function abortOp() {
+    const ok = await project.op(i18n.t.hub.opFailed, (p) => api.operationAbort(p), i18n.t.hub.aborted);
+    if (ok) await loadOp();
+  }
 
   let diffOf = $state<FileChange | null>(null);
   let discardOf = $state<FileChange | null>(null);
@@ -182,6 +209,25 @@
   </button>
 {/snippet}
 
+{#snippet opBar()}
+  {#if op.kind || op.conflicts.length}
+    <div class="op-bar" class:done={op.conflicts.length === 0}>
+      <Icon name="warning" size={15} />
+      <span class="op-text">
+        {op.conflicts.length
+          ? fmt(i18n.t.hub.conflictsBanner, { kind: op.kind ?? "merge", n: op.conflicts.length })
+          : fmt(i18n.t.hub.conflictsDone, { kind: op.kind ?? "merge" })}
+      </span>
+      {#if op.conflicts.length}
+        <button class="btn small primary" onclick={() => (conflictsOpen = true)}>{i18n.t.hub.resolve}</button>
+      {:else}
+        <button class="btn small primary" onclick={continueOp}>{i18n.t.hub.continueOp}</button>
+      {/if}
+      <button class="btn small" onclick={abortOp}>{i18n.t.hub.abortOp}</button>
+    </div>
+  {/if}
+{/snippet}
+
 {#snippet noticeBar()}
   {#if notice}
     <div class="notice {notice.kind}" transition:fly={{ y: -6, duration: 200 }}>
@@ -237,6 +283,7 @@
 {#snippet work()}
   <div class="work-col">
     {#if settings.mode === "simple" && settings.showHints}{@render guideBar()}{/if}
+    {@render opBar()}
     {@render noticeBar()}
     <div class="work">
       <FileList files={entries} {selected} assigned={draft.assigned} onunassign={(p) => draft.removeFile(p)} onopen={(c) => (diffOf = c)} ondiscard={askDiscard} />
@@ -246,7 +293,13 @@
 {/snippet}
 
 {#if diffOf}
-  <DiffDialog change={diffOf} onclose={() => (diffOf = null)} ondiscard={askDiscard} />
+  <DiffDialog change={diffOf} onclose={() => (diffOf = null)} ondiscard={askDiscard} onhistory={(f) => ((diffOf = null), (historyOf = f))} />
+{/if}
+{#if historyOf}
+  <FileHistoryDialog file={historyOf} onclose={() => (historyOf = null)} />
+{/if}
+{#if conflictsOpen && op.conflicts.length}
+  <ConflictDialog files={op.conflicts} kind={op.kind} onclose={() => (conflictsOpen = false)} onchange={() => (project.refresh(), loadOp())} />
 {/if}
 {#if discardOf}
   {@const c = discardOf}
@@ -303,6 +356,31 @@
 {/if}
 
 <style>
+  .op-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--warning);
+    background: color-mix(in srgb, var(--warning) 12%, var(--surface));
+  }
+
+  .op-bar.done {
+    border-color: var(--success);
+    background: var(--success-soft);
+  }
+
+  .op-bar :global(svg) {
+    color: var(--warning);
+    flex: none;
+  }
+
+  .op-text {
+    flex: 1;
+    font-weight: 600;
+  }
+
   .view {
     flex: 1;
     min-width: 0;
