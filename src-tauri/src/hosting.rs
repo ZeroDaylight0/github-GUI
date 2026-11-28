@@ -174,11 +174,7 @@ fn target(state: &Accounts, path: &PathBuf) -> Result<Target> {
 }
 
 fn client() -> Result<reqwest::Client> {
-    reqwest::Client::builder()
-        .user_agent(concat!("Grafit/", env!("CARGO_PKG_VERSION")))
-        .timeout(std::time::Duration::from_secs(25))
-        .build()
-        .map_err(|e| Error::Other(e.to_string()))
+    crate::net::client(25)
 }
 
 fn authed(
@@ -270,15 +266,6 @@ fn login(v: &Value) -> String {
         .to_string()
 }
 
-fn not_gitlab(t: &Target) -> Result<()> {
-    if t.provider == Provider::Gitlab {
-        return Err(Error::Other(
-            "GitLab merge requests and issues are coming in a later version.".into(),
-        ));
-    }
-    Ok(())
-}
-
 pub fn parse_pulls(v: &Value) -> Vec<PullRequest> {
     v.as_array()
         .map(|a| {
@@ -353,7 +340,9 @@ pub async fn hosting_pulls(
     filter: String,
 ) -> Result<Vec<PullRequest>> {
     let t = target(&state, &path)?;
-    not_gitlab(&t)?;
+    if t.provider == Provider::Gitlab {
+        return gitlab_pulls(&t, &filter).await;
+    }
     let v = get(
         &t,
         &format!(
@@ -374,7 +363,9 @@ pub async fn hosting_issues(
     filter: String,
 ) -> Result<Vec<Issue>> {
     let t = target(&state, &path)?;
-    not_gitlab(&t)?;
+    if t.provider == Provider::Gitlab {
+        return gitlab_issues(&t, &filter).await;
+    }
     let extra = if t.provider == Provider::Gitea {
         "&type=issues"
     } else {
@@ -396,6 +387,9 @@ pub async fn hosting_issues(
 #[tauri::command]
 pub async fn hosting_runs(state: State<'_, Accounts>, path: PathBuf) -> Result<Vec<WorkflowRun>> {
     let t = target(&state, &path)?;
+    if t.provider == Provider::Gitlab {
+        return gitlab_pipelines(&t).await;
+    }
     if t.provider != Provider::Github {
         return Err(Error::Other(
             "CI status is available for GitHub Actions so far.".into(),
@@ -433,7 +427,9 @@ pub async fn hosting_runs(state: State<'_, Accounts>, path: PathBuf) -> Result<V
 #[tauri::command]
 pub async fn hosting_releases(state: State<'_, Accounts>, path: PathBuf) -> Result<Vec<Release>> {
     let t = target(&state, &path)?;
-    not_gitlab(&t)?;
+    if t.provider == Provider::Gitlab {
+        return gitlab_releases(&t).await;
+    }
     let v = get(
         &t,
         &format!("/repos/{}/{}/releases?per_page=30", t.owner, t.name),
@@ -487,7 +483,6 @@ pub async fn hosting_create_pull(
     pull: NewPull,
 ) -> Result<String> {
     let t = target(&state, &path)?;
-    not_gitlab(&t)?;
     if t.token.is_none() {
         return Err(Error::Other(format!(
             "Add an account for {} to open pull requests.",
@@ -496,6 +491,9 @@ pub async fn hosting_create_pull(
     }
     if pull.title.trim().is_empty() {
         return Err(Error::Other("Title is empty".into()));
+    }
+    if t.provider == Provider::Gitlab {
+        return gitlab_create_mr(&t, &pull).await;
     }
     let body = serde_json::json!({
         "title": pull.title.trim(),
@@ -667,6 +665,473 @@ pub async fn hosting_publish(
     Ok(web)
 }
 
+// ---- Sending JSON ---------------------------------------------------------------
+
+async fn send(
+    t: &Target,
+    method: reqwest::Method,
+    path: &str,
+    body: Option<Value>,
+) -> Result<Value> {
+    if t.token.is_none() {
+        return Err(Error::Other(format!(
+            "Add an account for {} first.",
+            t.host
+        )));
+    }
+    let url = format!("{}{}", t.api, path);
+    let mut req = authed(
+        client()?.request(method, &url),
+        t.provider,
+        t.token.as_deref(),
+    );
+    if let Some(b) = body {
+        req = req.json(&b);
+    }
+    let resp = req
+        .send()
+        .await
+        .map_err(|e| Error::Other(format!("Could not reach {}: {e}", t.host)))?;
+    if resp.status() == reqwest::StatusCode::NO_CONTENT {
+        return Ok(Value::Null);
+    }
+    check(resp, &t.host).await
+}
+
+// ---- GitLab ------------------------------------------------------------------------
+
+fn gl_project(t: &Target) -> String {
+    format!("{}%2F{}", t.owner.replace('/', "%2F"), t.name)
+}
+
+fn gl_labels(v: &Value) -> Vec<Label> {
+    v.as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|l| l.as_str())
+                .map(|n| Label {
+                    name: n.to_string(),
+                    color: "6e49cb".into(),
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn gl_state(filter: &str) -> &'static str {
+    match filter {
+        "closed" => "closed",
+        "all" => "all",
+        _ => "opened",
+    }
+}
+
+pub fn parse_gitlab_mrs(v: &Value) -> Vec<PullRequest> {
+    v.as_array()
+        .map(|a| {
+            a.iter()
+                .map(|m| PullRequest {
+                    number: m["iid"].as_u64().unwrap_or(0),
+                    title: s(&m["title"]),
+                    author: s(&m["author"]["username"]),
+                    state: match m["state"].as_str() {
+                        Some("opened") => "open".into(),
+                        Some(other) => other.to_string(),
+                        None => String::new(),
+                    },
+                    draft: m["draft"]
+                        .as_bool()
+                        .or(m["work_in_progress"].as_bool())
+                        .unwrap_or(false),
+                    head: s(&m["source_branch"]),
+                    base: s(&m["target_branch"]),
+                    updated_at: s(&m["updated_at"]),
+                    url: s(&m["web_url"]),
+                    labels: gl_labels(&m["labels"]),
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+async fn gitlab_pulls(t: &Target, filter: &str) -> Result<Vec<PullRequest>> {
+    // "closed" in Grafit means everything that is not open: closed and merged.
+    let st = if filter == "closed" {
+        "all"
+    } else {
+        gl_state(filter)
+    };
+    let v = get(
+        t,
+        &format!(
+            "/projects/{}/merge_requests?state={st}&per_page=50&order_by=updated_at",
+            gl_project(t)
+        ),
+    )
+    .await?;
+    let mut list = parse_gitlab_mrs(&v);
+    if filter == "closed" {
+        list.retain(|p| p.state != "open");
+    }
+    Ok(list)
+}
+
+async fn gitlab_issues(t: &Target, filter: &str) -> Result<Vec<Issue>> {
+    let v = get(
+        t,
+        &format!(
+            "/projects/{}/issues?state={}&per_page=50&order_by=updated_at",
+            gl_project(t),
+            gl_state(filter)
+        ),
+    )
+    .await?;
+    Ok(v.as_array()
+        .map(|a| {
+            a.iter()
+                .map(|i| Issue {
+                    number: i["iid"].as_u64().unwrap_or(0),
+                    title: s(&i["title"]),
+                    author: s(&i["author"]["username"]),
+                    state: if i["state"].as_str() == Some("opened") {
+                        "open".into()
+                    } else {
+                        s(&i["state"])
+                    },
+                    comments: i["user_notes_count"].as_u64().unwrap_or(0),
+                    updated_at: s(&i["updated_at"]),
+                    url: s(&i["web_url"]),
+                    labels: gl_labels(&i["labels"]),
+                })
+                .collect()
+        })
+        .unwrap_or_default())
+}
+
+async fn gitlab_pipelines(t: &Target) -> Result<Vec<WorkflowRun>> {
+    let v = get(
+        t,
+        &format!("/projects/{}/pipelines?per_page=30", gl_project(t)),
+    )
+    .await?;
+    Ok(v.as_array()
+        .map(|a| {
+            a.iter()
+                .map(|p| {
+                    let st = s(&p["status"]);
+                    let done = matches!(st.as_str(), "success" | "failed" | "canceled" | "skipped");
+                    WorkflowRun {
+                        id: p["id"].as_u64().unwrap_or(0),
+                        name: "Pipeline".into(),
+                        title: format!(
+                            "Pipeline #{}",
+                            p["iid"].as_u64().or(p["id"].as_u64()).unwrap_or(0)
+                        ),
+                        branch: s(&p["ref"]),
+                        event: s(&p["source"]),
+                        status: if done {
+                            "completed".into()
+                        } else {
+                            "in_progress".into()
+                        },
+                        conclusion: done.then(|| match st.as_str() {
+                            "failed" => "failure".to_string(),
+                            "canceled" => "cancelled".to_string(),
+                            other => other.to_string(),
+                        }),
+                        sha: s(&p["sha"]).chars().take(7).collect(),
+                        created_at: s(&p["created_at"]),
+                        url: s(&p["web_url"]),
+                    }
+                })
+                .collect()
+        })
+        .unwrap_or_default())
+}
+
+async fn gitlab_releases(t: &Target) -> Result<Vec<Release>> {
+    let v = get(
+        t,
+        &format!("/projects/{}/releases?per_page=30", gl_project(t)),
+    )
+    .await?;
+    Ok(v.as_array()
+        .map(|a| {
+            a.iter()
+                .map(|r| Release {
+                    tag: s(&r["tag_name"]),
+                    name: r["name"]
+                        .as_str()
+                        .filter(|n| !n.is_empty())
+                        .map(str::to_string)
+                        .unwrap_or_else(|| s(&r["tag_name"])),
+                    draft: false,
+                    prerelease: r["upcoming_release"].as_bool().unwrap_or(false),
+                    published_at: r["released_at"].as_str().map(str::to_string),
+                    url: s(&r["_links"]["self"]),
+                    assets: r["assets"]["count"].as_u64().unwrap_or(0),
+                    downloads: 0,
+                })
+                .collect()
+        })
+        .unwrap_or_default())
+}
+
+async fn gitlab_create_mr(t: &Target, pull: &NewPull) -> Result<String> {
+    let title = if pull.draft {
+        format!("Draft: {}", pull.title.trim())
+    } else {
+        pull.title.trim().to_string()
+    };
+    let body = serde_json::json!({
+        "source_branch": pull.head,
+        "target_branch": pull.base,
+        "title": title,
+        "description": pull.body.clone().unwrap_or_default(),
+    });
+    let v = send(
+        t,
+        reqwest::Method::POST,
+        &format!("/projects/{}/merge_requests", gl_project(t)),
+        Some(body),
+    )
+    .await?;
+    Ok(s(&v["web_url"]))
+}
+
+// ---- Pull request details, reviews and merging ------------------------------------
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PullFile {
+    pub path: String,
+    pub status: String,
+    pub additions: u64,
+    pub deletions: u64,
+    pub patch: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PullDetail {
+    pub number: u64,
+    pub title: String,
+    pub body: String,
+    pub author: String,
+    pub state: String,
+    pub draft: bool,
+    pub head: String,
+    pub base: String,
+    pub url: String,
+    pub mergeable: Option<bool>,
+    pub files: Vec<PullFile>,
+}
+
+#[tauri::command]
+pub async fn hosting_pull_detail(
+    state: State<'_, Accounts>,
+    path: PathBuf,
+    number: u64,
+) -> Result<PullDetail> {
+    let t = target(&state, &path)?;
+    if t.provider == Provider::Gitlab {
+        let base = format!("/projects/{}/merge_requests/{number}", gl_project(&t));
+        let m = get(&t, &base).await?;
+        let ch = get(&t, &format!("{base}/changes")).await?;
+        let mr = parse_gitlab_mrs(&Value::Array(vec![m.clone()]))
+            .pop()
+            .ok_or_else(|| Error::Other("Not found".into()))?;
+        let files = ch["changes"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .map(|c| {
+                        let diff = s(&c["diff"]);
+                        PullFile {
+                            path: s(&c["new_path"]),
+                            status: if c["new_file"].as_bool() == Some(true) {
+                                "added".into()
+                            } else if c["deleted_file"].as_bool() == Some(true) {
+                                "removed".into()
+                            } else {
+                                "modified".into()
+                            },
+                            additions: diff.lines().filter(|l| l.starts_with('+')).count() as u64,
+                            deletions: diff.lines().filter(|l| l.starts_with('-')).count() as u64,
+                            patch: Some(diff),
+                        }
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        return Ok(PullDetail {
+            number,
+            title: mr.title,
+            body: s(&m["description"]),
+            author: mr.author,
+            state: mr.state,
+            draft: mr.draft,
+            head: mr.head,
+            base: mr.base,
+            url: mr.url,
+            mergeable: m["merge_status"].as_str().map(|st| st == "can_be_merged"),
+            files,
+        });
+    }
+    let base = format!("/repos/{}/{}/pulls/{number}", t.owner, t.name);
+    let p = get(&t, &base).await?;
+    let f = get(&t, &format!("{base}/files?per_page=100")).await?;
+    let pr = parse_pulls(&Value::Array(vec![p.clone()]))
+        .pop()
+        .ok_or_else(|| Error::Other("Not found".into()))?;
+    let files = f
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .map(|x| PullFile {
+                    path: s(&x["filename"]),
+                    status: s(&x["status"]),
+                    additions: x["additions"].as_u64().unwrap_or(0),
+                    deletions: x["deletions"].as_u64().unwrap_or(0),
+                    patch: x["patch"].as_str().map(str::to_string),
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    Ok(PullDetail {
+        number,
+        title: pr.title,
+        body: s(&p["body"]),
+        author: pr.author,
+        state: pr.state,
+        draft: pr.draft,
+        head: pr.head,
+        base: pr.base,
+        url: pr.url,
+        mergeable: p["mergeable"].as_bool(),
+        files,
+    })
+}
+
+/// event: "approve", "request_changes" or "comment".
+#[tauri::command]
+pub async fn hosting_review(
+    state: State<'_, Accounts>,
+    path: PathBuf,
+    number: u64,
+    event: String,
+    body: String,
+) -> Result<()> {
+    let t = target(&state, &path)?;
+    if !["approve", "request_changes", "comment"].contains(&event.as_str()) {
+        return Err(Error::Other(format!("Unknown review action: {event}")));
+    }
+    if event != "approve" && body.trim().is_empty() {
+        return Err(Error::Other("Write a comment first".into()));
+    }
+    if t.provider == Provider::Gitlab {
+        let base = format!("/projects/{}/merge_requests/{number}", gl_project(&t));
+        if event == "approve" {
+            send(&t, reqwest::Method::POST, &format!("{base}/approve"), None).await?;
+        }
+        if !body.trim().is_empty() {
+            send(
+                &t,
+                reqwest::Method::POST,
+                &format!("{base}/notes"),
+                Some(serde_json::json!({ "body": body.trim() })),
+            )
+            .await?;
+        }
+        return Ok(());
+    }
+    let ev = match event.as_str() {
+        "approve" => "APPROVE",
+        "request_changes" => "REQUEST_CHANGES",
+        _ => "COMMENT",
+    };
+    send(
+        &t,
+        reqwest::Method::POST,
+        &format!("/repos/{}/{}/pulls/{number}/reviews", t.owner, t.name),
+        Some(serde_json::json!({ "event": ev, "body": body.trim() })),
+    )
+    .await?;
+    Ok(())
+}
+
+/// method: "merge", "squash" or "rebase".
+#[tauri::command]
+pub async fn hosting_merge(
+    state: State<'_, Accounts>,
+    path: PathBuf,
+    number: u64,
+    method: String,
+) -> Result<()> {
+    let t = target(&state, &path)?;
+    if !["merge", "squash", "rebase"].contains(&method.as_str()) {
+        return Err(Error::Other(format!("Unknown merge method: {method}")));
+    }
+    if t.provider == Provider::Gitlab {
+        send(
+            &t,
+            reqwest::Method::PUT,
+            &format!("/projects/{}/merge_requests/{number}/merge", gl_project(&t)),
+            Some(serde_json::json!({ "squash": method == "squash" })),
+        )
+        .await?;
+        return Ok(());
+    }
+    let key = if t.provider == Provider::Gitea {
+        "Do"
+    } else {
+        "merge_method"
+    };
+    let verb = if t.provider == Provider::Gitea {
+        reqwest::Method::POST
+    } else {
+        reqwest::Method::PUT
+    };
+    send(
+        &t,
+        verb,
+        &format!("/repos/{}/{}/pulls/{number}/merge", t.owner, t.name),
+        Some(serde_json::json!({ key: method })),
+    )
+    .await?;
+    Ok(())
+}
+
+/// Adds an SSH public key to the account, so pushing over SSH works.
+#[tauri::command]
+pub async fn hosting_add_ssh_key(
+    state: State<'_, Accounts>,
+    account_id: String,
+    title: String,
+    key: String,
+) -> Result<()> {
+    let (a, token) = account_by_id(&state, &account_id)?;
+    let api = api_base(a.provider, &a.host);
+    let resp = authed(
+        client()?.post(format!("{api}/user/keys")),
+        a.provider,
+        Some(&token),
+    )
+    .json(&serde_json::json!({ "title": title.trim(), "key": key.trim() }))
+    .send()
+    .await
+    .map_err(|e| Error::Other(format!("Could not reach {}: {e}", a.host)))?;
+    check(resp, &a.host).await.map_err(|e| {
+        let msg = e.to_string();
+        if msg.contains("scope") || msg.contains("Access denied") {
+            Error::Other(format!("{msg}\\nSign in again in the browser: the sign-in asks for permission to add SSH keys."))
+        } else {
+            Error::Other(msg)
+        }
+    })?;
+    Ok(())
+}
+
 /// Credentials for git network commands in `path`, from the account matching its remote host.
 pub fn git_env(state: &Accounts, path: &PathBuf) -> Vec<(String, String)> {
     let Ok(remotes) = repo::remotes(path) else {
@@ -679,12 +1144,18 @@ pub fn git_env(state: &Accounts, path: &PathBuf) -> Vec<(String, String)> {
         .or(remotes.first())
         .map(|r| r.url.clone())
     else {
-        return Vec::new();
+        return crate::net::git_env();
     };
     env_for_url(state, &url)
 }
 
 pub fn env_for_url(state: &Accounts, url: &str) -> Vec<(String, String)> {
+    let mut env = crate::net::git_env();
+    env.extend(auth_for_url(state, url));
+    env
+}
+
+fn auth_for_url(state: &Accounts, url: &str) -> Vec<(String, String)> {
     let Some(parsed) = remote::parse(url).filter(|p| p.https) else {
         return Vec::new();
     };
@@ -736,6 +1207,21 @@ mod tests {
         assert_eq!(account_for(&list, "github.com").unwrap().id, "b");
         assert_eq!(account_for(&list, "GHE.corp").unwrap().id, "c");
         assert!(account_for(&list, "gitlab.com").is_none());
+    }
+
+    #[test]
+    fn parses_gitlab_merge_requests() {
+        let v: Value = serde_json::json!([{
+            "iid": 12, "title": "Fix login", "author": {"username": "dev-b"}, "state": "opened", "draft": true,
+            "source_branch": "fix/login", "target_branch": "main", "updated_at": "2026-01-01T00:00:00Z",
+            "web_url": "https://gitlab.com/a/b/-/merge_requests/12", "labels": ["bug"]
+        }]);
+        let m = parse_gitlab_mrs(&v);
+        assert_eq!(
+            (m[0].number, m[0].state.as_str(), m[0].draft),
+            (12, "open", true)
+        );
+        assert_eq!(m[0].labels[0].name, "bug");
     }
 
     #[test]
