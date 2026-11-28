@@ -21,3 +21,6 @@ vite.config.ts.timestamp-*
 # Local only
 /.cache
 /REPORT.md
+
+# Logo sources (the app icons built from them live in src-tauri/icons)
+/branding
