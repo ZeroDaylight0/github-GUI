@@ -1,7 +1,15 @@
+export type SettingsSection = "general" | "accounts" | "appearance" | "hotkeys" | "gitCommits" | "sync" | "notifications" | "about";
+
 class Ui {
   settingsOpen = $state(false);
+  /** Section to show when settings open; the screen reads it once. */
+  settingsSection = $state<SettingsSection>("general");
+  paletteOpen = $state(false);
+  /** A section another part of the UI asked the project view to show. */
+  requestedSection = $state<string | null>(null);
 
-  openSettings() {
+  openSettings(section?: SettingsSection) {
+    if (section) this.settingsSection = section;
     this.settingsOpen = true;
   }
 

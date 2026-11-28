@@ -6,6 +6,9 @@
   import { i18n } from "$lib/i18n/index.svelte";
   import { settings } from "$lib/stores/settings.svelte";
   import { ui } from "$lib/stores/ui.svelte";
+  import { project } from "$lib/stores/project.svelte";
+  import { accounts, initials } from "$lib/stores/accounts.svelte";
+  import { tip } from "$lib/tooltip";
 
   let { breadcrumb }: { breadcrumb?: Snippet } = $props();
 
@@ -23,6 +26,25 @@
 
   const minimize = () => isTauri && getCurrentWindow().minimize();
   const toggleMaximize = () => isTauri && getCurrentWindow().toggleMaximize();
+  let menuOpen = $state(false);
+  let menuAnchor: HTMLButtonElement | undefined = $state();
+  let menuPos = $state({ top: 0, right: 0 });
+
+  function toggleMenu() {
+    if (!menuOpen && menuAnchor) {
+      const r = menuAnchor.getBoundingClientRect();
+      menuPos = { top: r.bottom + 6, right: window.innerWidth - r.right };
+    }
+    menuOpen = !menuOpen;
+  }
+
+  function goHome() {
+    ui.closeSettings();
+    project.close();
+  }
+
+  const atHome = $derived(!project.repo && !ui.settingsOpen);
+
   const close = () => {
     if (!isTauri) return;
     const win = getCurrentWindow();
@@ -32,43 +54,58 @@
 </script>
 
 <header class="titlebar" data-tauri-drag-region>
-  <div class="brand" data-tauri-drag-region>
+  <button class="brand" class:clickable={!atHome} onclick={goHome} use:tip={atHome ? null : i18n.t.hub.homeHint} aria-label={i18n.t.hub.home}>
     <Logo />
     <span class="name">{i18n.t.app.name}</span>
-  </div>
+  </button>
+
+  {#if !atHome}
+    <button class="tool home" onclick={goHome} use:tip={i18n.t.hub.homeHint}>
+      <Icon name="home" size={14} /><span>{i18n.t.hub.home}</span>
+    </button>
+  {/if}
 
   {#if breadcrumb}
     <div class="crumbs" data-tauri-drag-region>{@render breadcrumb()}</div>
   {/if}
 
   <div class="center" data-tauri-drag-region>
-    <div class="segmented" role="group" aria-label={i18n.t.mode.label}>
-      <button class:active={settings.mode === "simple"} onclick={() => settings.setMode("simple")}>
-        {i18n.t.mode.simple}
-      </button>
-      <button class:active={settings.mode === "advanced"} onclick={() => settings.setMode("advanced")}>
-        {i18n.t.mode.advanced}
-      </button>
-    </div>
+    {#if project.repo?.isRepo && !ui.settingsOpen}
+      <div class="segmented" role="group" aria-label={i18n.t.mode.label}>
+        <button class:active={settings.mode === "simple"} onclick={() => settings.setMode("simple")} use:tip={i18n.t.hub.simpleHint}>
+          {i18n.t.mode.simple}
+        </button>
+        <button class:active={settings.mode === "advanced"} onclick={() => settings.setMode("advanced")} use:tip={i18n.t.hub.advancedHint}>
+          {i18n.t.mode.advanced}
+        </button>
+      </div>
+    {/if}
   </div>
 
   <div class="tools">
+    <button class="tool account" bind:this={menuAnchor} onclick={toggleMenu} aria-haspopup="menu" aria-expanded={menuOpen} use:tip={menuOpen ? null : i18n.t.hub.accountsHint}>
+      {#if accounts.current}
+        <span class="av">{initials(accounts.current)}</span><span class="acc-name">{accounts.current.login}</span>
+      {:else}
+        <Icon name="user" size={14} /><span class="acc-name">{i18n.t.hub.signIn}</span>
+      {/if}
+    </button>
     <button
       class="tool"
       aria-label={settings.resolvedTheme === "dark" ? i18n.t.theme.light : i18n.t.theme.dark}
-      title={settings.resolvedTheme === "dark" ? i18n.t.theme.light : i18n.t.theme.dark}
+      use:tip={settings.resolvedTheme === "dark" ? i18n.t.theme.light : i18n.t.theme.dark}
       onclick={() => settings.toggleTheme()}
     >
       <Icon name={settings.resolvedTheme === "dark" ? "sun" : "moon"} size={15} />
     </button>
-    <button class="tool lang" onclick={() => settings.setLocale(i18n.locale === "ru" ? "en" : "ru")}>
+    <button class="tool lang" use:tip={i18n.t.hub.langHint} onclick={() => settings.setLocale(i18n.locale === "ru" ? "en" : "ru")}>
       {i18n.locale.toUpperCase()}
     </button>
     <button
       class="tool"
       class:on={ui.settingsOpen}
       aria-label={i18n.t.settings.open}
-      title={i18n.t.settings.open}
+      use:tip={i18n.t.settings.open}
       onclick={() => ui.toggleSettings()}
     >
       <Icon name="settings" size={15} />
@@ -92,6 +129,24 @@
   </div>
 </header>
 
+{#if menuOpen}
+  <div class="menu-catcher" role="presentation" onpointerdown={() => (menuOpen = false)}></div>
+  <div class="menu acc-menu" role="menu" style:top="{menuPos.top}px" style:right="{menuPos.right}px">
+    {#each accounts.list as a (a.id)}
+      <button role="menuitemradio" aria-checked={a.isDefault} onclick={() => (accounts.setDefault(a.id), (menuOpen = false))}>
+        <span class="av">{initials(a)}</span>
+        <span class="m-who"><b>{a.login}</b><small>{a.host}</small></span>
+        {#if a.isDefault}<Icon name="check" size={13} />{/if}
+      </button>
+    {/each}
+    {#if accounts.list.length}<hr />{/if}
+    <button role="menuitem" onclick={() => (accounts.openDialog(), (menuOpen = false))}><Icon name="plus" size={14} />{i18n.t.hub.addAccount}</button>
+    <button role="menuitem" onclick={() => (ui.openSettings("accounts"), (menuOpen = false))}><Icon name="settings" size={14} />{i18n.t.hub.manageAccounts}</button>
+    <hr />
+    <button role="menuitem" onclick={() => (goHome(), (menuOpen = false))}><Icon name="home" size={14} />{i18n.t.hub.home}</button>
+  </div>
+{/if}
+
 <style>
   .titlebar {
     height: var(--titlebar-h);
@@ -108,6 +163,72 @@
     display: flex;
     align-items: center;
     gap: 9px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: default;
+  }
+
+  .brand.clickable {
+    cursor: pointer;
+  }
+
+  .brand.clickable:hover .name {
+    color: var(--accent-text);
+  }
+
+  .home {
+    gap: 6px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+
+  .account {
+    gap: 7px;
+    padding: 0 8px 0 4px;
+    font-size: 12px;
+    max-width: 180px;
+  }
+
+  .acc-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .av {
+    width: 20px;
+    height: 20px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    font-size: 9.5px;
+    font-weight: 700;
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+
+  .menu-catcher {
+    position: fixed;
+    inset: 0;
+    z-index: 599;
+  }
+
+  .acc-menu {
+    width: 250px;
+  }
+
+  .m-who {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    line-height: 1.25;
+  }
+
+  .m-who small {
+    color: var(--text-faint);
   }
 
   .name {
