@@ -93,3 +93,30 @@ test("Liquid Glass and a background can be switched on", async ({ page }) => {
   await page.getByRole("button", { name: "Ocean" }).click();
   await expect(page.locator(".bg-image")).toBeVisible();
 });
+
+test("pick single lines of a hunk", async ({ page }) => {
+  await start(page, "advanced");
+  await openProject(page);
+  await page.getByRole("button", { name: "server.ts", exact: true }).click();
+  const picks = page.getByRole("button", { name: "Pick this line" });
+  await picks.nth(0).click();
+  await picks.nth(1).click();
+  await expect(page.getByRole("button", { name: "Stage 2 lines" })).toBeVisible();
+  await page.getByRole("button", { name: "Stage 2 lines" }).click();
+  await expect(page.getByText("Part staged").first()).toBeVisible();
+});
+
+test("co-authors, starter files and LFS locks", async ({ page }) => {
+  await start(page, "advanced");
+  await openProject(page);
+  await page.getByRole("button", { name: "Co-authors" }).click();
+  await page.getByRole("button", { name: /dev-b/ }).click();
+  await expect(page.getByRole("button", { name: "Co-authors: 1" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Repository tools", exact: true }).first().click();
+  await page.getByRole("button", { name: "Show locks" }).click();
+  await expect(page.getByText("design/hero.psd")).toBeVisible();
+  await page.getByRole("checkbox", { name: "README.md" }).check();
+  await page.getByRole("button", { name: "Add files" }).click();
+  await expect(page.getByText("Added README.md").first()).toBeVisible();
+});
