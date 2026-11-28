@@ -9,6 +9,23 @@
   import type { ResetMode } from "$lib/api";
   import Icon from "./Icon.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
+  import RebaseDialog from "./RebaseDialog.svelte";
+  import type { ReflogEntry } from "$lib/api";
+  import { timeAgo } from "$lib/time";
+
+  let rebaseOpen = $state(false);
+  let showReflog = $state(false);
+  let reflog = $state<ReflogEntry[]>([]);
+
+  async function toggleReflog() {
+    showReflog = !showReflog;
+    if (showReflog) reflog = await api.repoReflog(project.repo!.path).catch(() => []);
+  }
+
+  async function restore(e: ReflogEntry) {
+    const name = `restored-${e.oid.slice(0, 7)}`;
+    await project.op(h.opFailed, (p) => api.branchCreate(p, name, false, e.oid), fmt(h.restored, { name }));
+  }
 
   const h = $derived(i18n.t.hub);
   let menu = $state<{ c: Commit; x: number; y: number } | null>(null);
@@ -197,6 +214,29 @@
   </div>
 {/if}
 
+{#if rebaseOpen}<RebaseDialog onclose={() => (rebaseOpen = false)} />{/if}
+
+<div class="history-wrap">
+<div class="hbar">
+  {#if settings.mode === "advanced"}
+    <button class="btn small" onclick={() => (rebaseOpen = true)} title={h.rbTitle}><Icon name="branch" size={12} />{h.rbOpen}</button>
+  {/if}
+  <button class="btn small" class:on={showReflog} onclick={toggleReflog} title={h.reflogHint}><Icon name="undo" size={12} />{h.reflog}</button>
+</div>
+{#if showReflog}
+  <section class="reflog">
+    <p class="rl-hint">{h.reflogHint}</p>
+    {#each reflog as e (e.selector)}
+      <div class="rl">
+        <span class="mono sel">{e.selector}</span>
+        <span class="act">{e.action}</span>
+        <span class="mono oid">{e.oid.slice(0, 7)}</span>
+        <span class="when">{timeAgo(e.time)}</span>
+        <button class="btn small" onclick={() => restore(e)}>{h.restoreBranch}</button>
+      </div>
+    {/each}
+  </section>
+{:else}
 <div class="history">
   <section class="list" aria-label={t.history}>
     {#if error}
@@ -289,8 +329,67 @@
     {/if}
   </section>
 </div>
+{/if}
+</div>
 
 <style>
+  .history-wrap {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .hbar {
+    display: flex;
+    gap: 8px;
+    justify-content: flex-end;
+  }
+
+  .hbar .on {
+    border-color: var(--accent);
+    color: var(--accent-text);
+  }
+
+  .reflog {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+  }
+
+  .rl-hint {
+    margin: 0;
+    padding: 12px 14px;
+    color: var(--text-muted);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .rl {
+    display: grid;
+    grid-template-columns: 90px minmax(0, 1fr) 70px 120px auto;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .rl .sel,
+  .rl .oid,
+  .rl .when {
+    color: var(--text-faint);
+    font-size: 12px;
+  }
+
+  .rl .act {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .catcher {
     position: fixed;
     inset: 0;
