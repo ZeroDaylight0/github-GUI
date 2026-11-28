@@ -8,7 +8,7 @@
   let git = $state<GitBinary | null | undefined>(undefined);
 
   onMount(async () => {
-    git = isTauri ? await api.gitInfo() : null;
+    git = isTauri || import.meta.env.DEV ? await api.gitInfo() : null;
   });
 
   const branch = $derived(project.status?.branch);

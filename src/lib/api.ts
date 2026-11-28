@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { mock } from "./mock";
 
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -69,7 +70,39 @@ export interface CommitResult {
   files: number;
 }
 
-export const api = {
+export interface Commit {
+  oid: string;
+  parents: string[];
+  author: string;
+  email: string;
+  /** Unix seconds. */
+  time: number;
+  subject: string;
+  refs: string[];
+}
+
+export interface Branch {
+  name: string;
+  remote: boolean;
+  current: boolean;
+  upstream: string | null;
+  oid: string;
+}
+
+export interface CommitFile {
+  path: string;
+  status: string;
+  additions: number | null;
+  deletions: number | null;
+}
+
+export interface Diff {
+  text: string;
+  truncated: boolean;
+  binary: boolean;
+}
+
+const real = {
   repoCommit: (path: string, plans: CommitPlan[]) =>
     invoke<CommitResult[]>("repo_commit", { path, plans }),
   gitInfo: () => invoke<GitBinary | null>("git_info"),
@@ -78,4 +111,19 @@ export const api = {
     invoke<RepoInfo>("repo_init", { path, defaultBranch }),
   repoStatus: (path: string) => invoke<Status>("repo_status", { path }),
   repoFiles: (path: string) => invoke<string[]>("repo_files", { path }),
+  repoLog: (path: string, limit = 400) => invoke<Commit[]>("repo_log", { path, limit }),
+  repoBranches: (path: string) => invoke<Branch[]>("repo_branches", { path }),
+  branchCheckout: (path: string, name: string) => invoke<void>("branch_checkout", { path, name }),
+  branchCreate: (path: string, name: string, checkout: boolean) =>
+    invoke<void>("branch_create", { path, name, checkout }),
+  branchDelete: (path: string, name: string, force: boolean) =>
+    invoke<void>("branch_delete", { path, name, force }),
+  commitFiles: (path: string, oid: string) => invoke<CommitFile[]>("commit_files", { path, oid }),
+  commitDiff: (path: string, oid: string, file: string, full = false) =>
+    invoke<Diff>("commit_diff", { path, oid, file, full }),
 };
+
+export type Api = typeof real;
+
+// In a plain browser (UI development, screenshots, tests) a demo backend stands in for Rust.
+export const api: Api = !isTauri && import.meta.env.DEV ? mock : real;
