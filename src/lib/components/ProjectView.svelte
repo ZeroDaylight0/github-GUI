@@ -221,7 +221,7 @@
     <div class="side-title">{t.recent}</div>
     {#each project.recent as p (p.path)}
       <button class="proj" class:active={p.path === repo.path} onclick={() => project.open(p.path)} use:tip={p.path}>
-        <span class="dot" class:changed={p.path === repo.path && files.length > 0}></span>
+        <span class="dot" class:changed={p.path === repo.path ? files.length > 0 : (p.changes ?? 0) > 0} class:nogit={p.path !== repo.path && p.isRepo === false}></span>
         <span class="proj-name">{p.name}</span>
         {#if p.path === repo.path && files.length > 0}
           <span class="num-badge">{files.length}</span>
@@ -372,6 +372,10 @@
 
   .dot.changed {
     background: var(--danger);
+  }
+
+  .dot.nogit {
+    background: var(--text-faint);
   }
 
   .grow {

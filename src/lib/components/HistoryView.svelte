@@ -157,6 +157,8 @@
   }
 </script>
 
+<svelte:window onkeydown={(e) => e.key === "Escape" && menu && (e.stopPropagation(), (menu = null))} />
+
 {#if menu}
   {@const c = menu.c}
   <div class="catcher" role="presentation" onpointerdown={() => (menu = null)} oncontextmenu={(e) => (e.preventDefault(), (menu = null))}></div>
