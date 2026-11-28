@@ -1,14 +1,20 @@
 <div align="center">
 
+<img src="src-tauri/icons/128x128@2x.png" width="96" alt="Grafit logo">
+
 # Grafit
 
-**A fast desktop client for Git, GitHub, GitLab and Gitea on Windows and Linux**
+**A fast desktop client for Git, GitHub, GitLab and Gitea on Windows, macOS and Linux**
 
-Simple mode for everyday work. Advanced mode for branches, pull requests, CI and everything else.
+Simple mode for everyday work. Advanced mode for branches, pull requests, CI, rebase and everything else.
+
+[![Release](https://img.shields.io/github/v/release/ZeroDaylight0/github-GUI?color=7b4cf5&label=release)](https://github.com/ZeroDaylight0/github-GUI/releases/latest)
+[![CI](https://github.com/ZeroDaylight0/github-GUI/actions/workflows/ci.yml/badge.svg)](https://github.com/ZeroDaylight0/github-GUI/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-2fb67c)](LICENSE)
 
 [Download](https://github.com/ZeroDaylight0/github-GUI/releases/latest) · [Try it in the browser](https://zerodaylight0.github.io/github-GUI/) · [Roadmap](ROADMAP.md) · [Русский](#русский)
 
-![Grafit demo](docs/demo.gif)
+![Grafit demo: open a project, drag files into separate commits, switch on Liquid Glass and backgrounds](docs/demo.gif)
 
 </div>
 
@@ -23,29 +29,55 @@ Idle at the start screen, measured on 28 November 2026 on a GitHub-hosted runner
 | GitHub Desktop 3.7.1 | 192 MB | 307 MB | 0% | 4 | 0.53 s |
 | GitKraken 12.7.0 | 1018 MB | 1300 MB | 1% | 9 | 1.02 s |
 
-Private memory is what each app uses for itself. The working set also counts shared system libraries, which is why it is higher for every app, and for Grafit it includes the WebView2 runtime that Windows shares between apps. CPU is the average share of one core; all three apps are essentially idle at their start screen. Grafit's portable executable is 7.7 MB.
+Private memory is what each app uses for itself. The working set also counts shared system libraries, which is why it is higher for every app, and for Grafit it includes the WebView2 runtime that Windows shares between apps. CPU is the average share of one core; all three apps are essentially idle at their start screen. Grafit's portable executable is under 8 MB.
 <!-- bench:end -->
 
 How it is measured: [`bench/measure.ps1`](bench/measure.ps1) starts each app fresh, waits 25 seconds, then samples it once a second for 30 seconds. Memory is summed over the whole process tree (WebView2 or Electron helpers included). CPU is the average share of one core over the sampling window. Each app runs three times and the median is reported. Anyone can repeat it with the [Benchmark workflow](.github/workflows/bench.yml).
 
 ## Features
 
-- **Pick exactly what to commit.** The whole project tree with search, filters and sorting. Tick files or entire folders, open the diff of any file, discard what you do not need.
-- **Separate commits, the easy way.** Tick a few files, write a message, add the commit to the queue, repeat, then make all commits at once. Or put everything into one commit. Undo the last commit with one click.
-- **GitHub, GitLab and Gitea accounts.** Sign in to GitHub in the browser (OAuth device flow) or with a token for GitHub, GitHub Enterprise, GitLab and Gitea/Forgejo. Several accounts, one default per server. Tokens are kept only in the system keychain.
-- **Sync.** Fetch, pull (fast-forward only, merge or rebase) and push with ahead and behind counters. Publish a new repository to your account or organization in one dialog.
-- **Pull requests, issues, CI and releases.** Lists with filters and labels, new pull requests from the current branch, GitHub Actions runs with their status, releases with downloads, local tags you can create, push and delete.
-- **History you can act on.** Branch graph, diff viewer and a commit menu: cherry-pick, revert, reset, create a branch or tag at any commit, open it on the website.
-- **Safety nets.** Files such as `.env` and private keys are never ticked automatically, large files are flagged for Git LFS, destructive actions ask first, and every git command Grafit runs is shown in a live log.
-- **Fast to drive.** Command palette (Ctrl+K), rebindable shortcuts, hover hints on every button, stash from the side panel.
-- **Make it yours.** Accent, warning and background colors, a background image with blur, corner radius, scale, fonts, animations, list density, theme export and import, notification sounds (soft, chime or your own file).
-- **Native feel.** Custom title bar, tray icon, dark and light themes, English and Russian UI, live refresh when files change. Uses the Git you already have, with all your config, keys and hooks.
+### Everyday work
 
-| Start screen | Pull requests |
+- **Pick exactly what to commit.** The whole project tree with search, filters and sorting. Tick files or folders, open the diff of any file, discard a whole file or just one part of it.
+- **Separate commits, the easy way.** Tick files, write a message, add the commit to the queue, then drag more files onto any queued commit with the mouse. Make all commits at once, or one commit for everything. Undo the last commit in one click.
+- **Sign in like in VS Code.** "Sign in with GitHub" opens the normal GitHub page in your browser (password, passkey, Google or SSO) and comes back by itself. Tokens work too, for GitHub, GitHub Enterprise, GitLab and Gitea/Forgejo. Tokens live only in the system keychain.
+- **Sync.** Fetch, pull (fast-forward only, merge or rebase) and push with ahead and behind counters. Publish a new repository to your account or organization in one dialog, clone straight from your account.
+- **Safety nets.** Files such as `.env` and private keys are never ticked automatically, large files are flagged for Git LFS, destructive actions ask first, and every git command Grafit runs is shown in a live log.
+
+### Power tools
+
+- **Line-level control.** Stage, unstage or discard single hunks, commit only what is staged, amend the last commit.
+- **Conflicts without leaving the app.** A banner shows a merge, rebase or cherry-pick that stopped; a three-way resolver shows yours, the common ancestor and the incoming version side by side with a live result.
+- **History you can rewrite.** Interactive rebase with drag and drop (keep, rename, squash, fixup, drop), cherry-pick, revert, reset, branch or tag from any commit, reflog with one-click restore.
+- **Know your code.** File history across renames and line-by-line blame.
+- **Repository tools.** Worktrees, submodules, Git LFS patterns, commit signing (SSH, GPG, S/MIME), hooks on and off, patches in and out, SSH key generation and upload, open in VS Code, JetBrains IDEs, Cursor, Zed or a terminal, and a git console for anything else.
+
+### Hosting and code review
+
+- **Pull requests and merge requests** on GitHub, GitHub Enterprise, GitLab and Gitea: lists with filters and labels, create from the current branch, read the changed files, comment on a single line, approve or request changes, merge (merge, squash or rebase).
+- **Issues, CI and releases.** GitHub Actions runs and GitLab pipelines with their status, releases with download counts, local tags you can push.
+- **Ticket links.** Numbers like `SHOP-142` from the branch name go into the commit message with one click and become links to Jira, Linear or YouTrack.
+
+### Make it yours
+
+- **Liquid Glass.** Frosted, translucent panels that blur a background behind them.
+- **Backgrounds.** Eight built-in gradient backgrounds that stay sharp at any size, or your own picture, with a readability control so text is always clear.
+- **Everything else.** Accent, warning and background colors, corner radius, scale, fonts, density, animations, dark, light and high-contrast themes, theme export and import, rebindable shortcuts, a command palette (Ctrl+K), notification sounds (soft, chime or your own), English and Russian.
+
+### For companies
+
+- Proxy (HTTP, HTTPS, SOCKS5), a company root certificate and an offline mode for git and the API.
+- A central policy file that sets and locks settings ([details](ARCHITECTURE.md#enterprise-configuration)).
+- No telemetry. A diagnostics file for bug reports that contains no tokens, paths, names or code.
+- A software bill of materials (CycloneDX) with every release.
+
+| Liquid Glass | Pull request review |
 | :---: | :---: |
-| ![Start screen](docs/screenshots/start-screen.png) | ![Pull requests](docs/screenshots/pull-requests.png) |
-| **History and commit menu** | **Light theme** |
-| ![History](docs/screenshots/history.png) | ![Light theme](docs/screenshots/light.png) |
+| ![Liquid Glass](docs/screenshots/glass.png) | ![Pull requests](docs/screenshots/pull-requests.png) |
+| **History and commit menu** | **Repository tools** |
+| ![History](docs/screenshots/history.png) | ![Repository tools](docs/screenshots/tools.png) |
+| **Start screen** | **Light theme** |
+| ![Start screen](docs/screenshots/start-screen.png) | ![Light theme](docs/screenshots/light.png) |
 
 ## Download
 
@@ -55,10 +87,13 @@ Get the latest version from [Releases](https://github.com/ZeroDaylight0/github-G
 | --- | --- |
 | Windows 10/11, 64-bit | `grafit-vX.Y.Z-windows-x64-setup.exe` or `…-x64-portable.exe` |
 | Windows 10/11, 32-bit (x86) | `grafit-vX.Y.Z-windows-x86-setup.exe` or `…-x86-portable.exe` |
+| macOS 11+, Intel and Apple Silicon | `grafit-vX.Y.Z-macos-universal.dmg` |
 | Linux, any distribution | `grafit-vX.Y.Z-linux-x86_64.AppImage` |
 | Debian, Ubuntu, Mint | `grafit-vX.Y.Z-linux-amd64.deb` |
 
-The portable `.exe` runs without installation. Windows needs the WebView2 runtime, which ships with Windows 10 and 11. Grafit uses the system Git: install it from [git-scm.com](https://git-scm.com/downloads) if you do not have it.
+The portable `.exe` runs without installation. Grafit uses the system Git: install it from [git-scm.com](https://git-scm.com/downloads) if you do not have it.
+
+Builds are not code-signed yet ([plan](docs/SIGNING.md)). On Windows, if SmartScreen appears, click **More info → Run anyway**; on macOS, right-click the app and choose **Open** the first time. Every release has SHA-256 checksums.
 
 ## Live demo
 
@@ -72,11 +107,10 @@ You need [Node.js](https://nodejs.org) 20+, [Rust](https://rustup.rs) and the [T
 npm install
 npm run tauri dev     # run in development
 npm run tauri build   # build the installer and executable
+npx playwright test   # end-to-end tests of the interface
 ```
 
-`npm run dev` opens the interface in a regular browser with demo data, without Rust and without a real repository.
-
-Browser sign-in uses a GitHub OAuth app with device flow enabled. Set its client ID at build time with the `GRAFIT_GITHUB_CLIENT_ID` environment variable, or enter it in Settings → Accounts. Signing in with a token works without it.
+`npm run dev` opens the interface in a regular browser with demo data, without Rust and without a real repository. More in [CONTRIBUTING.md](CONTRIBUTING.md) and [ARCHITECTURE.md](ARCHITECTURE.md); security details in [SECURITY.md](SECURITY.md).
 
 ## License
 
@@ -86,14 +120,16 @@ Browser sign-in uses a GitHub OAuth app with device flow enabled. Set its client
 
 ## Русский
 
-Grafit — быстрый клиент Git, GitHub, GitLab и Gitea для Windows и Linux. Простой режим для повседневной работы и продвинутый, когда нужны ветки, pull request, CI и всё остальное.
+Grafit — быстрый клиент Git, GitHub, GitLab и Gitea для Windows, macOS и Linux. Простой режим для повседневной работы и продвинутый, когда нужны ветки, pull request, CI, rebase и всё остальное.
 
-- Дерево всего проекта: отмечаете нужные файлы и папки, смотрите изменения в любом файле, отменяете лишнее.
-- Отдельные коммиты через очередь или один коммит на всё. Последний коммит можно отменить одной кнопкой.
-- Аккаунты GitHub (вход через браузер или по токену), GitHub Enterprise, GitLab и Gitea. Токены хранятся только в системном хранилище.
-- Fetch, pull и push, публикация нового репозитория в аккаунт или организацию.
-- Pull request, задачи, запуски GitHub Actions, релизы и теги прямо в программе.
-- История с графом веток и меню коммита: cherry-pick, revert, reset, ветка или тег от любого коммита.
-- Палитра команд (Ctrl+K), горячие клавиши, подсказки, полная настройка внешнего вида и звуков уведомлений.
+- Дерево всего проекта: отмечаете файлы и папки, смотрите изменения, отменяете файл целиком или только его часть.
+- Отдельные коммиты через очередь, файлы можно перетаскивать мышкой в нужный коммит. Отмена последнего коммита одной кнопкой.
+- Вход через GitHub в браузере, как в VS Code, или по токену; GitHub Enterprise, GitLab и Gitea. Токены только в системном хранилище.
+- Fetch, pull и push, публикация репозитория, клонирование из своего аккаунта.
+- Построчное добавление в коммит, 3-way разрешение конфликтов, интерактивный rebase перетаскиванием, reflog, blame и история файла.
+- Worktree, подмодули, Git LFS, подпись коммитов, хуки, патчи, SSH-ключи, консоль git.
+- Pull request: файлы, комментарии к строкам, одобрение и слияние прямо в программе. Задачи, CI, релизы.
+- Liquid Glass, восемь встроенных фонов или своя картинка, темы, цвета, шрифты, палитра команд, звуки уведомлений.
+- Для компаний: прокси, корпоративный сертификат, офлайн-режим, политика администратора, без телеметрии.
 
 Скачать: [Releases](https://github.com/ZeroDaylight0/github-GUI/releases/latest). Для 64-битной Windows нужен файл `x64`, для 32-битной — `x86` (это то же, что «x32»). Попробовать в браузере: [демо](https://zerodaylight0.github.io/github-GUI/). План развития — в [ROADMAP.md](ROADMAP.md).

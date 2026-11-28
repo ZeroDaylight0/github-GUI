@@ -2,7 +2,7 @@
 
 Grafit aims to suit solo developers and large companies alike. Status: ✅ done, 🔨 partly done, ⬜ planned.
 
-## Stage 1. Foundation (done in 0.1)
+## Stage 1. Foundation (0.1)
 
 - ✅ Custom title bar, tray, dark and light themes, English and Russian UI
 - ✅ Uses the system Git with all its settings (`/etc/gitconfig`, `~/.gitconfig`, hooks, keys)
@@ -10,84 +10,93 @@ Grafit aims to suit solo developers and large companies alike. Status: ✅ done,
 - ✅ Whole-project file tree with search, filters and sorting
 - ✅ One commit for everything, or a queue of separate commits built from ticked files
 - ✅ Secret detection and Git LFS warnings
-- ✅ Folder watching, history with a branch graph and diff, branch management, stash list
-- ✅ Diff size limit with a "show anyway" button
+- ✅ Folder watching, history with a branch graph and diff, branch management
 - ✅ Live log of every git command Grafit runs
 - ✅ Clone any repository by URL
 - ✅ Full appearance customization and rebindable shortcuts
 
-## Stage 2. Accounts and sync (done in 0.2)
+## Stage 2. Accounts and sync (0.2–0.3)
 
-- ✅ GitHub sign-in in the browser (OAuth device flow) and with a token, multiple accounts, default account per server
-- ✅ Tokens stored only in the OS keychain: Windows Credential Manager, Secret Service on Linux
+- ✅ "Sign in with GitHub" in the system browser (OAuth code flow with PKCE), like VS Code
+- ✅ Tokens for GitHub, GitHub Enterprise, GitLab, Gitea and Forgejo; several accounts, one default per server
+- ✅ Tokens only in the OS keychain: Windows Credential Manager, Secret Service, macOS Keychain
 - ✅ Account switcher in the title bar, accounts on the start screen, a Start screen button everywhere
-- ✅ Fetch, pull (fast-forward only, merge, rebase) and push with token auth scoped to the remote host; publish a new branch
-- ✅ Create a repository (name, visibility, description, organization) and push to it; connect an existing remote
-- ✅ Clone from a list of your own repositories
+- ✅ Fetch, pull (fast-forward only, merge, rebase) and push; publish a new branch
+- ✅ Create a repository (name, visibility, description, organization) and push to it; connect an existing remote; clone from your account
+- ✅ SSH: generate an ed25519 key and add it to the account
 - ⬜ README, `.gitignore` and license templates when creating a repository
-- ⬜ SSH: generate an ed25519 key and upload it, hardware keys (FIDO2 `sk-` keys)
+- ⬜ Hardware security keys (FIDO2 `sk-` keys)
 - 🔨 Missing Git: a download button today; a bundled portable Git is planned
 
-## Stage 3. Advanced Git
+## Stage 3. Advanced Git (0.3)
 
-- ✅ Diff of pending changes, discard per file, undo last commit
-- ✅ Stash, restore, apply and delete; revert, cherry-pick, reset (soft, mixed, hard); tags (create, push, delete); branch or tag from any commit
-- 🔨 Amend: supported in the core, button in the commit panel planned
-- ⬜ Line and hunk staging
-- ⬜ Three-way conflict editor (Ours, Base, Theirs and Result); today an operation in conflict can be aborted
-- ⬜ Interactive rebase with drag and drop (pick, reword, edit, squash, fixup, drop)
-- ⬜ Reflog and recovery of lost commits and branches
-- ⬜ Blame and file history across renames (`log --follow`)
-- ⬜ Worktrees, submodules, subtree
-- ⬜ Full Git LFS: tracking by pattern, pull and fetch, lock and unlock
-- ⬜ Commit and tag signing (GPG, SSH, S/MIME)
-- ⬜ Hooks with live output and the right `PATH`
-- ⬜ Create and apply patches (`format-patch`, `apply`, `am`)
-- ⬜ Built-in terminal (the command log is there already)
+- ✅ Hunk staging: stage, unstage and discard single parts of a file; commit only staged parts
+- ✅ Amend, undo last commit, revert, cherry-pick, reset (soft, mixed, hard)
+- ✅ Merge and rebase between branches; banner to continue or abort an operation
+- ✅ Three-way conflict resolver: yours, the common ancestor, incoming, live result
+- ✅ Interactive rebase with drag and drop (keep, rename, squash, fixup, drop)
+- ✅ Reflog with one-click restore of lost commits
+- ✅ File history across renames and line-by-line blame
+- ✅ Stash: save, restore, apply, delete
+- ✅ Tags: create, push, delete
+- ✅ Worktrees and submodules
+- ✅ Git LFS: track and untrack patterns, download files
+- ✅ Commit and tag signing (SSH, GPG, S/MIME), per repository
+- ✅ Hooks: list, turn on and off; their output in the command log
+- ✅ Patches: save a commit as a patch, apply patch files (`format-patch`, `am`, `apply`)
+- ✅ Git console with history (any git command)
+- ⬜ Single-line staging inside a hunk
+- ⬜ Git LFS file locking
 
-## Stage 4. Hosting and code review
+## Stage 4. Hosting and code review (0.3)
 
-- ✅ Accounts for GitHub Enterprise Server, GitLab (cloud and self-managed), Gitea and Forgejo
-- ✅ Pull requests on GitHub, GitHub Enterprise and Gitea: lists with filters and labels, create from the current branch (also as draft)
-- ✅ Issues: lists with labels and comment counts
-- ✅ Releases with download counts; GitHub Actions runs with status on every branch
-- ⬜ Reviews in the app: line comments, suggestions, approvals
-- ⬜ GitLab merge requests and issues, Bitbucket Data Center, Azure DevOps Server
-- ⬜ CI from GitLab CI and Jenkins, logs inside the app
-- ⬜ Ticket numbers from branch names (Jira, Linear, YouTrack) in commit messages, clickable links
-- ⬜ Open a file at a line in VS Code, JetBrains IDEs or Neovim; Grafit as an external diff and merge tool
+- ✅ GitHub, GitHub Enterprise Server, GitLab (cloud and self-managed), Gitea and Forgejo
+- ✅ Pull and merge requests: lists, create, changed files, line comments, approve, request changes, merge (merge, squash, rebase)
+- ✅ Issues with labels and comment counts
+- ✅ CI status: GitHub Actions runs and GitLab pipelines
+- ✅ Releases with download counts
+- ✅ Ticket numbers from branch names in commit messages, clickable links (Jira, Linear, YouTrack)
+- ✅ Open the project in VS Code, JetBrains IDEs, Cursor, Zed or a terminal
+- ⬜ Bitbucket Data Center and Azure DevOps Server
+- ⬜ CI logs inside the app, Jenkins
+- ⬜ Grafit as an external diff and merge tool for the command line
 
 ## Stage 5. Scale and performance
 
-- ✅ Published speed and memory benchmarks with a reproducible workflow
+- ✅ Published memory and CPU benchmarks against GitHub Desktop and GitKraken, with a reproducible workflow
 - ⬜ Virtual scrolling for files, history and diffs (tens of thousands of rows)
 - ⬜ Streaming git output in Rust instead of reading it whole
 - ⬜ Partial clone, sparse checkout, FSMonitor and commit-graph for monorepos
 - ⬜ Tabs and workspaces: repository groups, pull a whole group at once
 
-## Stage 6. Enterprise readiness
+## Stage 6. Enterprise readiness (0.3)
 
-- ✅ Custom OAuth client IDs for self-hosted GitHub Enterprise
-- ✅ Builds for Windows x64 and x86, Linux AppImage and deb
-- 🔨 Offline mode: no telemetry and no avatar requests today; an explicit offline switch is planned
-- ⬜ System HTTP/HTTPS/SOCKS5 proxies, including NTLM and Kerberos
-- ⬜ Corporate root certificates (custom root CA)
-- ⬜ Central admin configuration (`/etc/grafit/config.json`, Windows registry)
-- ⬜ Silent install (`msiexec /qn`), Winget, Chocolatey, Scoop, Flatpak, Snap, rpm, AUR
-- ⬜ Signed executables for Windows SmartScreen
-- ⬜ Diagnostic archive for bug reports without private data
-- 🔨 Accessibility: command palette and keyboard shortcuts are done; screen reader pass and a high-contrast theme are planned
+- ✅ Proxy (HTTP, HTTPS, SOCKS5) for git and the API
+- ✅ Company root certificate (custom root CA)
+- ✅ Offline mode: no network access at all
+- ✅ Central admin policy file (`%ProgramData%\Grafit\policy.json`, `/etc/grafit/policy.json`) that sets and locks settings
+- ✅ Custom OAuth client IDs for GitHub Enterprise
+- ✅ Builds for Windows x64 and x86, macOS (universal), Linux AppImage and deb
+- ✅ Diagnostics file for bug reports without private data
+- ✅ Accessibility: command palette, keyboard shortcuts, high-contrast theme
+- ⬜ Signed executables for Windows SmartScreen and macOS Gatekeeper ([plan](docs/SIGNING.md))
+- ⬜ NTLM and Kerberos proxy authentication
+- ⬜ Silent MSI install, Winget, Chocolatey, Scoop, Flatpak, Snap, rpm, AUR
+- ⬜ Full screen reader pass
 
-## Stage 7. Notifications and updates
+## Stage 7. Notifications, appearance and updates (0.3)
 
-- ✅ Custom rounded notifications with sounds (off, soft, chime, your own file), volume and duration
-- ⬜ Opt-in auto-update
+- ✅ Rounded notifications with sounds (off, soft, chime, your own file), volume and duration
+- ✅ Liquid Glass mode, built-in backgrounds, your own picture with a readability control
+- ✅ Update check on start-up (version number only, can be turned off or locked by policy)
+- ⬜ Automatic background updates
 
 ## Quality and trust
 
-- ✅ CI: Windows and Linux builds, type checks, Rust tests, `cargo audit`, `npm audit`
+- ✅ CI: Windows and Linux builds, type checks, Rust tests on real repositories, `cargo audit`, `npm audit`
+- ✅ End-to-end tests of the interface in Chromium
+- ✅ SBOM (CycloneDX) for npm and Rust dependencies in every release
 - ✅ Web demo of the real interface on GitHub Pages
-- ⬜ SBOM listing every library and its license
-- ⬜ End-to-end tests on real repositories
-- ⬜ `CONTRIBUTING.md`, `SECURITY.md`, architecture overview
-- ⬜ Translation-friendly locale files for community translations
+- ✅ `CONTRIBUTING.md`, `SECURITY.md`, `ARCHITECTURE.md`
+- ✅ Translation-friendly locale files
+- ⬜ End-to-end tests of the desktop build against real hosting services
