@@ -8,6 +8,10 @@ import type {
   FileCommit,
   Hook,
   LfsInfo,
+  LfsLock,
+  Person,
+  StarterFiles,
+  StarterResult,
   NetConfig,
   OperationState,
   PullDetail,
@@ -95,6 +99,7 @@ let hooks: Hook[] = [
   { name: "commit-msg", enabled: false },
 ];
 let lfsPatterns = ["*.mp4", "*.psd"];
+let lfsLocks: LfsLock[] = [{ id: "7", path: "design/hero.psd", owner: "dev-b", lockedAt: "2026-11-27T16:20:00Z" }];
 let sshKeys: SshKey[] = [
   { name: "id_ed25519.pub", path: "C:\\Users\\dev\\.ssh\\id_ed25519.pub", kind: "ssh-ed25519", comment: "dev@laptop", public: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDemoKeyOnly dev@laptop" },
 ];
@@ -475,6 +480,24 @@ export const mock = {
     lfsPatterns = untrack ? lfsPatterns.filter((x) => x !== pattern) : [...lfsPatterns, pattern];
   },
   lfsPull: async (): Promise<string> => "Downloading LFS objects: 100% (3/3), 148 MB",
+  lfsLocks: async (): Promise<LfsLock[]> => lfsLocks,
+  lfsLock: async (_p: string, file: string, unlock: boolean) => {
+    await wait(250);
+    lfsLocks = unlock
+      ? lfsLocks.filter((l) => l.path !== file)
+      : [...lfsLocks, { id: String(lfsLocks.length + 10), path: file, owner: "dev-a", lockedAt: new Date().toISOString() }];
+  },
+  repoPeople: async (): Promise<Person[]> => [
+    { name: "dev-a", email: "dev-a@example.com", commits: 41 },
+    { name: "dev-b", email: "dev-b@example.com", commits: 23 },
+    { name: "ci-bot", email: "ci-bot@acme.dev", commits: 6 },
+  ],
+  commitTemplate: async (): Promise<string | null> => null,
+  repoStarterFiles: async (_p: string, f: StarterFiles): Promise<StarterResult> => {
+    await wait(200);
+    const written = [f.readme && "README.md", f.gitignore && ".gitignore", f.license && "LICENSE"].filter(Boolean) as string[];
+    return { written, skipped: [] };
+  },
   signingGet: async (): Promise<Signing> => signing,
   signingSet: async (_p: string, s: Signing) => {
     signing = s;
@@ -500,8 +523,10 @@ export const mock = {
   installedEditors: async (): Promise<string[]> => ["code", "idea"],
   openTerminal: async () => {},
   sshKeys: async (): Promise<SshKey[]> => sshKeys,
-  sshGenerate: async (comment: string): Promise<SshKey> => {
-    const k: SshKey = { name: "id_ed25519_grafit.pub", path: "C:\\Users\\dev\\.ssh\\id_ed25519_grafit.pub", kind: "ssh-ed25519", comment, public: `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGrafitDemo ${comment}` };
+  sshGenerate: async (comment: string, _pass?: string, securityKey = false): Promise<SshKey> => {
+    const kind = securityKey ? "sk-ssh-ed25519@openssh.com" : "ssh-ed25519";
+    const name = securityKey ? "id_ed25519_sk_grafit.pub" : "id_ed25519_grafit.pub";
+    const k: SshKey = { name, path: `C:\\Users\\dev\\.ssh\\${name}`, kind, comment, public: `${kind} AAAAC3NzaC1lZDI1NTE5AAAAIGrafitDemo ${comment}` };
     sshKeys = [...sshKeys, k];
     return k;
   },

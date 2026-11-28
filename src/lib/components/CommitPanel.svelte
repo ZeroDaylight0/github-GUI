@@ -2,7 +2,7 @@
   import type { SvelteSet } from "svelte/reactivity";
   import { fly, slide } from "svelte/transition";
   import { flip } from "svelte/animate";
-  import type { CommitPlan, FileChange } from "$lib/api";
+  import { api, type CommitPlan, type FileChange, type Person } from "$lib/api";
   import { i18n, fmt, plural } from "$lib/i18n/index.svelte";
   import { baseName } from "$lib/git/checks";
   import Icon from "./Icon.svelte";
@@ -48,6 +48,63 @@
   const partlyStaged = $derived(files.filter((f) => f.staged).length);
   const ticket = $derived(ticketFromBranch(project.status?.branch.head));
   const hasTicket = $derived(!!ticket && message.includes(ticket));
+
+  // ---- Co-authors (GitHub, GitLab and Gitea show them on the commit) ----
+  let coAuthors = $state<Person[]>([]);
+  let people = $state<Person[]>([]);
+  let coOpen = $state(false);
+  let coQuery = $state("");
+  const coMatches = $derived(
+    people
+      .filter((p) => !coAuthors.some((c) => c.email === p.email))
+      .filter((p) => !coQuery || `${p.name} ${p.email}`.toLowerCase().includes(coQuery.toLowerCase()))
+      .slice(0, 6),
+  );
+  const typed = $derived(coQuery.match(/^\s*(.+?)\s*<([^<>\s]+@[^<>\s]+)>\s*$/));
+
+  async function openCoAuthors() {
+    coOpen = !coOpen;
+    if (coOpen && !people.length && project.repo) {
+      try {
+        people = await api.repoPeople(project.repo.path);
+      } catch {
+        people = [];
+      }
+    }
+  }
+
+  function addCoAuthor(p: Person) {
+    coAuthors = [...coAuthors, p];
+    coQuery = "";
+  }
+
+  /** Adds `Co-authored-by:` trailers after the description. */
+  function withTrailers(d: string) {
+    if (!coAuthors.length) return d;
+    const lines = coAuthors.map((p) => `Co-authored-by: ${p.name} <${p.email}>`).join("\n");
+    return d.trim() ? `${d.trimEnd()}\n\n${lines}` : lines;
+  }
+
+  // ---- commit.template from git config fills an empty message once per project ----
+  let templateFor = "";
+  async function applyGitTemplate() {
+    const path = project.repo?.path;
+    if (!path || !project.repo?.isRepo) return;
+    templateFor = path;
+    try {
+      const text = await api.commitTemplate(path);
+      if (!text || message || description || templateFor !== path) return;
+      const [first, ...rest] = text.split("\n");
+      message = first;
+      description = rest.join("\n").replace(/^\n+/, "");
+    } catch {
+      /* no template */
+    }
+  }
+  $effect(() => {
+    const path = project.repo?.path;
+    if (path && path !== templateFor) applyGitTemplate();
+  });
 
   function addTicket() {
     if (!ticket || hasTicket) return;
@@ -118,8 +175,10 @@
     if (split) {
       oncommit(draft.queue.map((c) => ({ message: c.message, description: c.description, files: withOrig(c.files) })));
     } else {
-      oncommit([{ message, description, files: stagedOnly ? [] : withOrig(picked.map((f) => f.path)), amend, stagedOnly }]);
+      oncommit([{ message, description: withTrailers(description), files: stagedOnly ? [] : withOrig(picked.map((f) => f.path)), amend, stagedOnly }]);
       amend = false;
+      coAuthors = [];
+      coOpen = false;
       stagedOnly = false;
     }
   }
@@ -141,6 +200,8 @@
     message = "";
     description = "";
     draft.clear();
+    templateFor = "";
+    applyGitTemplate();
   }
 </script>
 
@@ -207,7 +268,46 @@
             {#if partlyStaged > 0}
               <label class="check-row" use:tip={h.stagedOnlyTip}><input type="checkbox" bind:checked={stagedOnly} />{h.stagedOnly}</label>
             {/if}
+            <button class="chip co-btn" class:on={coOpen} aria-expanded={coOpen} onclick={openCoAuthors} use:tip={h.coAuthorsHint}>
+              <Icon name="user" size={11} />{coAuthors.length ? fmt(h.coAuthorsN, { n: coAuthors.length }) : h.coAuthors}
+            </button>
           </div>
+          {#if coAuthors.length}
+            <div class="co-list">
+              {#each coAuthors as p (p.email)}
+                <span class="co-chip" transition:slide={{ duration: 120, axis: "x" }}>
+                  {p.name}
+                  <button aria-label={fmt(h.removeCoAuthor, { name: p.name })} onclick={() => (coAuthors = coAuthors.filter((c) => c !== p))}><Icon name="close" size={10} /></button>
+                </span>
+              {/each}
+            </div>
+          {/if}
+          {#if coOpen}
+            <div class="co-pick" transition:slide={{ duration: 140 }}>
+              <input
+                bind:value={coQuery}
+                placeholder={h.coAuthorPlaceholder}
+                aria-label={h.coAuthors}
+                onkeydown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    if (typed) addCoAuthor({ name: typed[1], email: typed[2], commits: 0 });
+                    else if (coMatches[0]) addCoAuthor(coMatches[0]);
+                  } else if (e.key === "Escape") {
+                    e.stopPropagation();
+                    coOpen = false;
+                  }
+                }}
+              />
+              {#each coMatches as p (p.email)}
+                <button class="co-row" onclick={() => addCoAuthor(p)}>
+                  <span class="co-name">{p.name}</span><span class="co-mail mono">{p.email}</span>
+                </button>
+              {:else}
+                <div class="co-empty">{typed ? fmt(h.coAuthorAddTyped, { name: typed[1] }) : h.coAuthorNone}</div>
+              {/each}
+            </div>
+          {/if}
         {/if}
       {/if}
     </div>
@@ -276,6 +376,104 @@
     flex-wrap: wrap;
     gap: 6px 14px;
     font-size: 12.5px;
+  }
+
+  .co-btn {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .co-btn.on {
+    color: var(--accent-text);
+    border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  }
+
+  .co-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .co-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 22px;
+    padding: 0 4px 0 9px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+    color: var(--accent-text);
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+
+  .co-chip button {
+    display: grid;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: inherit;
+  }
+
+  .co-chip button:hover {
+    background: color-mix(in srgb, var(--accent) 25%, transparent);
+  }
+
+  .co-pick {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--bg-sunken);
+  }
+
+  .co-pick input {
+    height: 30px;
+    margin-bottom: 4px;
+  }
+
+  .co-row {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+    padding: 5px 8px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text);
+    text-align: left;
+  }
+
+  .co-row:hover {
+    background: var(--surface-hover, var(--surface));
+  }
+
+  .co-name {
+    font-size: 12.5px;
+  }
+
+  .co-mail {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 11px;
+    color: var(--text-faint);
+  }
+
+  .co-empty {
+    padding: 4px 8px 6px;
+    font-size: 11.5px;
+    color: var(--text-faint);
   }
 
   .ticket {

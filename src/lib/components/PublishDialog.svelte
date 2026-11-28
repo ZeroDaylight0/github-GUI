@@ -7,6 +7,7 @@
   import { toasts } from "$lib/stores/toasts.svelte";
   import { openExternal } from "$lib/folders";
   import Icon from "./Icon.svelte";
+  import StarterFiles, { emptyStarter, hasStarter } from "./StarterFiles.svelte";
 
   let { onclose }: { onclose: () => void } = $props();
   const t = $derived(i18n.t.hub);
@@ -17,6 +18,7 @@
   let isPrivate = $state(true);
   let org = $state("");
   let busy = $state(false);
+  let starter = $state(emptyStarter());
   let error = $state<string | null>(null);
 
   // Adding a remote by URL works without any account.
@@ -31,6 +33,18 @@
     busy = true;
     error = null;
     try {
+      if (hasStarter(starter)) {
+        // Written and committed first, so they are in the very first push.
+        const path = project.repo!.path;
+        const res = await api.repoStarterFiles(path, {
+          readme: starter.readme ? name.trim() : undefined,
+          description: description.trim() || undefined,
+          gitignore: starter.gitignore || undefined,
+          license: starter.license || undefined,
+          author: accounts.list.find((a) => a.id === accountId)?.login,
+        });
+        if (res.written.length) await api.repoCommit(path, [{ message: t.starterCommit, files: res.written }]);
+      }
       const url = await api.hostingPublish(project.repo!.path, accountId, {
         name: name.trim(),
         description: description.trim() || undefined,
@@ -82,6 +96,10 @@
         <label class="field">{t.description}<input bind:value={description} /></label>
         <label class="field">{t.organization}<input bind:value={org} placeholder={t.organizationHint} /></label>
         <label class="check-row"><input type="checkbox" bind:checked={isPrivate} /><Icon name="lock" size={13} />{t.privateRepo}</label>
+        <div class="starter-box">
+          <div class="starter-title">{t.starterFiles}</div>
+          <StarterFiles bind:value={starter} />
+        </div>
         <div class="dialog-actions">
           <button type="button" class="btn" onclick={onclose}>{i18n.t.common.cancel}</button>
           <button class="btn primary" disabled={busy || !name.trim() || !accountId}>{#if busy}<span class="spinner"></span>{/if}{t.publish}</button>
@@ -106,6 +124,22 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
+  }
+
+  .starter-box {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--bg-sunken);
+  }
+
+  .starter-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted);
   }
 
   .or {

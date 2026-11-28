@@ -413,6 +413,53 @@ export const hubRu = {
   paletteHint: "Введите команду или название проекта",
   demoNote: "Веб-демо с примерными данными: ничего не сохраняется и не отправляется",
   nothing: "Ничего не найдено",
+
+  stageLines: "Добавить строки: {n}",
+  unstageLines: "Убрать строки: {n}",
+  discardLines: "Отменить строки: {n}",
+  pickLine: "Выбрать строку",
+  lineFootNote: "Нажмите на номер строки, чтобы выбрать только её (Shift — несколько подряд); кнопки куска тогда работают с выбранными строками.",
+
+  starterFiles: "Стартовые файлы",
+  starterHint: "README, .gitignore для вашего языка и лицензия. Уже существующие файлы не перезаписываются.",
+  starterLicense: "Лицензия",
+  starterSkip: "Не добавлять",
+  starterBasic: "Базовый (секреты, редакторы, ОС)",
+  starterAdd: "Добавить файлы",
+  starterWritten: "Добавлено: {files}",
+  starterKept: "Уже были и не изменены: {files}",
+  starterNothing: "Все выбранные файлы уже есть",
+  starterCommit: "Добавить README, .gitignore и лицензию",
+
+  lfsLocks: "Заблокированные файлы",
+  lfsShowLocks: "Показать блокировки",
+  lfsLocksHint: "Блокировка Git LFS не даёт двум людям одновременно править один двоичный файл (макет, модель, видео)",
+  lfsNoLocks: "Сейчас ничего не заблокировано",
+  lfsLockedBy: "Заблокировал {who}",
+  lfsLock: "Заблокировать",
+  lfsLockFile: "Путь к файлу для блокировки",
+  lfsUnlock: "Снять блокировку",
+  lfsForceUnlock: "Снять принудительно",
+  lfsForceHint: "Файл заблокировал другой человек. Снимайте, только если договорились с ним",
+  lfsLockedOk: "{file} заблокирован",
+  lfsUnlocked: "Блокировка {file} снята",
+
+  securityKey: "На аппаратном ключе",
+  securityKeyHint: "Ключ FIDO2 (YubiKey и подобные): закрытая часть не покидает устройство. Вставьте ключ и коснитесь его, когда он замигает",
+  touchKey: "Коснитесь аппаратного ключа, когда он замигает",
+
+  coAuthors: "Соавторы",
+  coAuthorsN: "Соавторов: {n}",
+  coAuthorsHint: "Добавить людей, с которыми вы писали этот код. GitHub, GitLab и Gitea покажут их в коммите",
+  coAuthorPlaceholder: "Имя или почта, или Имя <почта>",
+  coAuthorNone: "Никого не найдено. Введите Имя <почта> и нажмите Enter",
+  coAuthorAddTyped: "Enter — добавить {name}",
+  removeCoAuthor: "Убрать {name}",
+
+  autoFetch: "Fetch в фоне",
+  autoFetchHint: "Тихо проверять сервер, чтобы счётчики «впереди / позади» были свежими. Не работает в офлайн-режиме и когда окно свёрнуто",
+  autoFetchOff: "Выкл",
+  minutes: "{n} мин",
 } as const;
 
 type Widen<T> = { [K in keyof T]: T[K] extends string ? string : Widen<T[K]> };

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { api, isTauri, type Hook, type LfsInfo, type Signing, type SshKey, type Submodule, type Worktree } from "$lib/api";
+  import { api, isTauri, type Hook, type LfsInfo, type LfsLock, type Signing, type SshKey, type Submodule, type Worktree } from "$lib/api";
   import { i18n, fmt } from "$lib/i18n/index.svelte";
   import { project } from "$lib/stores/project.svelte";
   import { accounts } from "$lib/stores/accounts.svelte";
@@ -8,6 +8,7 @@
   import { pickFolder } from "$lib/folders";
   import { tip } from "$lib/tooltip";
   import Icon from "./Icon.svelte";
+  import StarterFiles, { emptyStarter, hasStarter } from "./StarterFiles.svelte";
 
   const t = $derived(i18n.t.hub);
   const path = $derived(project.repo!.path);
@@ -22,6 +23,40 @@
   let wtBranch = $state("");
   let lfsPattern = $state("");
   let keyAccount = $state(accounts.current?.id ?? "");
+  let locks = $state<LfsLock[] | null>(null);
+  let locksError = $state<string | null>(null);
+  let lockFile = $state("");
+  let starter = $state(emptyStarter());
+
+  async function loadLocks() {
+    locksError = null;
+    try {
+      locks = await api.lfsLocks(path);
+    } catch (e) {
+      locks = [];
+      locksError = String(e);
+    }
+  }
+
+  async function lock(file: string, unlock: boolean, force = false) {
+    await act(t.opFailed, () => api.lfsLock(path, file, unlock, force), unlock ? fmt(t.lfsUnlocked, { file }) : fmt(t.lfsLockedOk, { file }));
+    await loadLocks();
+  }
+
+  async function addStarter() {
+    await act(t.opFailed, async () => {
+      const res = await api.repoStarterFiles(path, {
+        readme: starter.readme ? project.repo!.name : undefined,
+        gitignore: starter.gitignore || undefined,
+        license: starter.license || undefined,
+        author: accounts.current?.login,
+      });
+      const msg = res.written.length ? fmt(t.starterWritten, { files: res.written.join(", ") }) : t.starterNothing;
+      toasts.ok(msg, res.skipped.length ? fmt(t.starterKept, { files: res.skipped.join(", ") }) : undefined);
+      starter = emptyStarter();
+      await project.refresh();
+    });
+  }
 
   const editorNames: Record<string, string> = {
     code: "VS Code",
@@ -98,9 +133,10 @@
     });
   }
 
-  async function generateKey() {
+  async function generateKey(securityKey = false) {
     const who = accounts.current?.login ?? "grafit";
-    await act(t.opFailed, () => api.sshGenerate(`${who}@grafit`), t.keyCreated);
+    if (securityKey) toasts.ok(t.touchKey);
+    await act(t.opFailed, () => api.sshGenerate(`${who}@grafit`, undefined, securityKey), t.keyCreated);
   }
 
   async function uploadKey(k: SshKey) {
@@ -171,6 +207,28 @@
         <button class="btn small" disabled={!lfsPattern.trim()}>{t.lfsTrack}</button>
         <button type="button" class="btn small" onclick={() => act(t.opFailed, () => api.lfsPull(path), t.lfsPulled)}>{t.lfsPull}</button>
       </form>
+      <div class="sub-title">{t.lfsLocks}</div>
+      {#if locks === null}
+        <button class="btn small" onclick={loadLocks} use:tip={t.lfsLocksHint}><Icon name="lock" size={12} />{t.lfsShowLocks}</button>
+      {:else}
+        {#each locks as l (l.id)}
+          {@const mine = !!accounts.current && l.owner === accounts.current.login}
+          <div class="item">
+            <span class="main"><b class="mono">{l.path}</b><small>{fmt(t.lfsLockedBy, { who: l.owner })}</small></span>
+            {#if mine}
+              <button class="btn small" onclick={() => lock(l.path, true)}>{t.lfsUnlock}</button>
+            {:else}
+              <button class="btn small danger" onclick={() => lock(l.path, true, true)} use:tip={t.lfsForceHint}>{t.lfsForceUnlock}</button>
+            {/if}
+          </div>
+        {:else}
+          <p class="hint">{locksError ?? t.lfsNoLocks}</p>
+        {/each}
+      {/if}
+      <form class="row" onsubmit={(e) => (e.preventDefault(), lockFile.trim() && lock(lockFile.trim(), false).then(() => (lockFile = "")))}>
+        <input class="input mono" placeholder="design/hero.psd" bind:value={lockFile} aria-label={t.lfsLockFile} />
+        <button class="btn small" disabled={!lockFile.trim()}><Icon name="lock" size={12} />{t.lfsLock}</button>
+      </form>
     {:else if lfs}
       <p class="hint">{t.lfsMissing}</p>
     {/if}
@@ -213,6 +271,15 @@
     </div>
   </section>
 
+  <section class="card">
+    <h3><Icon name="file" size={15} />{t.starterFiles}</h3>
+    <p class="hint">{t.starterHint}</p>
+    <StarterFiles bind:value={starter} />
+    <div class="row">
+      <button class="btn small primary" disabled={!hasStarter(starter)} onclick={addStarter}><Icon name="plus" size={12} />{t.starterAdd}</button>
+    </div>
+  </section>
+
   <section class="card wide">
     <h3><Icon name="key" size={15} />{t.sshKeys}</h3>
     <p class="hint">{t.sshHint}</p>
@@ -231,7 +298,8 @@
           {#each accounts.list as a (a.id)}<option value={a.id}>{a.login} · {a.host}</option>{/each}
         </select>
       {/if}
-      <button class="btn small" onclick={generateKey}><Icon name="plus" size={12} />{t.generateKey}</button>
+      <button class="btn small" onclick={() => generateKey()}><Icon name="plus" size={12} />{t.generateKey}</button>
+      <button class="btn small" onclick={() => generateKey(true)} use:tip={t.securityKeyHint}><Icon name="key" size={12} />{t.securityKey}</button>
     </div>
   </section>
 </div>
@@ -246,6 +314,13 @@
     gap: 12px;
     align-content: start;
     align-items: start;
+  }
+
+  .sub-title {
+    margin-top: 4px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted);
   }
 
   .card {

@@ -130,6 +130,35 @@ export interface LfsInfo {
   patterns: string[];
 }
 
+export interface LfsLock {
+  id: string;
+  path: string;
+  owner: string;
+  lockedAt: string;
+}
+
+export interface Person {
+  name: string;
+  email: string;
+  commits: number;
+}
+
+export interface StarterFiles {
+  /** Project title for README.md; leave out to skip the README. */
+  readme?: string;
+  description?: string;
+  /** node, python, rust, go, java, dotnet, cpp, unity, web or none. */
+  gitignore?: string;
+  /** SPDX id in lower case: mit, apache-2.0, gpl-3.0, bsd-3-clause, mpl-2.0, unlicense. */
+  license?: string;
+  author?: string;
+}
+
+export interface StarterResult {
+  written: string[];
+  skipped: string[];
+}
+
 export interface Signing {
   enabled: boolean;
   format: "openpgp" | "ssh" | "x509";
@@ -465,6 +494,12 @@ const real = {
   lfsInfo: (path: string) => invoke<LfsInfo>("lfs_info", { path }),
   lfsTrack: (path: string, pattern: string, untrack: boolean) => invoke<void>("lfs_track", { path, pattern, untrack }),
   lfsPull: (path: string) => invoke<string>("lfs_pull", { path }),
+  lfsLocks: (path: string) => invoke<LfsLock[]>("lfs_locks", { path }),
+  lfsLock: (path: string, file: string, unlock: boolean, force = false) =>
+    invoke<void>("lfs_lock", { path, file, unlock, force }),
+  repoPeople: (path: string) => invoke<Person[]>("repo_people", { path }),
+  commitTemplate: (path: string) => invoke<string | null>("commit_template", { path }),
+  repoStarterFiles: (path: string, files: StarterFiles) => invoke<StarterResult>("repo_starter_files", { path, files }),
   signingGet: (path: string) => invoke<Signing>("signing_get", { path }),
   signingSet: (path: string, signing: Signing) => invoke<void>("signing_set", { path, signing }),
   repoHooks: (path: string) => invoke<Hook[]>("repo_hooks", { path }),
@@ -481,7 +516,8 @@ const real = {
   installedEditors: () => invoke<string[]>("installed_editors"),
   openTerminal: (path: string) => invoke<void>("open_terminal", { path }),
   sshKeys: () => invoke<SshKey[]>("ssh_keys"),
-  sshGenerate: (comment: string, passphrase?: string) => invoke<SshKey>("ssh_generate", { comment, passphrase }),
+  sshGenerate: (comment: string, passphrase?: string, securityKey = false) =>
+    invoke<SshKey>("ssh_generate", { comment, passphrase, securityKey }),
   netConfigure: (config: NetConfig) => invoke<void>("net_configure", { config }),
 };
 
