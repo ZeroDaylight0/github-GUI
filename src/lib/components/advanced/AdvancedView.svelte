@@ -7,6 +7,7 @@
     | "issues"
     | "actions"
     | "releases"
+    | "tools"
     | "terminal";
 </script>
 
@@ -22,6 +23,7 @@
   import BranchPanel from "./BranchPanel.svelte";
   import CommandLog from "./CommandLog.svelte";
   import HostingView from "../HostingView.svelte";
+  import RepoTools from "../RepoTools.svelte";
   import PublishDialog from "../PublishDialog.svelte";
   import { tip } from "$lib/tooltip";
 
@@ -53,6 +55,7 @@
     { id: "issues", icon: "issue", label: () => t.issues },
     { id: "actions", icon: "play", label: () => t.actions },
     { id: "releases", icon: "tag", label: () => t.releases },
+    { id: "tools", icon: "box", label: () => i18n.t.hub.tools },
     { id: "terminal", icon: "terminal", label: () => t.terminal },
   ];
 
@@ -138,6 +141,8 @@
             <HistoryView />
           {:else if section === "branches"}
             <BranchesView />
+          {:else if section === "tools"}
+            <RepoTools />
           {:else if section === "terminal"}
             <CommandLog full />
           {:else if hosted.has(section)}

@@ -3,6 +3,46 @@
   import { i18n } from "$lib/i18n/index.svelte";
   import { cmdlog } from "$lib/stores/cmdlog.svelte";
   import Icon from "../Icon.svelte";
+  import { api } from "$lib/api";
+  import { project } from "$lib/stores/project.svelte";
+
+  let line = $state("");
+  let running = $state(false);
+  let outputs = $state<{ cmd: string; ok: boolean; text: string }[]>([]);
+  let past: string[] = [];
+  let pos = -1;
+
+  async function runLine(e: Event) {
+    e.preventDefault();
+    const cmd = line.trim();
+    if (!cmd || !project.repo) return;
+    running = true;
+    past = [cmd, ...past.filter((p) => p !== cmd)].slice(0, 50);
+    pos = -1;
+    try {
+      const r = await api.gitConsole(project.repo.path, cmd);
+      outputs = [...outputs.slice(-30), { cmd, ok: r.ok, text: r.output }];
+      line = "";
+      await project.refresh();
+      project.revision++;
+    } catch (err) {
+      outputs = [...outputs.slice(-30), { cmd, ok: false, text: String(err) }];
+    } finally {
+      running = false;
+    }
+  }
+
+  function historyKey(e: KeyboardEvent) {
+    if (e.key === "ArrowUp" && past.length) {
+      e.preventDefault();
+      pos = Math.min(pos + 1, past.length - 1);
+      line = past[pos];
+    } else if (e.key === "ArrowDown") {
+      e.preventDefault();
+      pos = Math.max(pos - 1, -1);
+      line = pos === -1 ? "" : past[pos];
+    }
+  }
 
   let { full = false, onexpand }: { full?: boolean; onexpand?: () => void } = $props();
 
@@ -50,10 +90,65 @@
     {:else}
       <div class="line empty">{t.noCommands}</div>
     {/each}
+    {#if full}
+      {#each outputs as o, i (i)}
+        <div class="out-cmd">git {o.cmd.replace(/^git\s+/, "")}</div>
+        <pre class="out" class:bad={!o.ok}>{o.text || " "}</pre>
+      {/each}
+    {/if}
   </div>
+  {#if full}
+    <form class="console" onsubmit={runLine}>
+      <span class="prompt">git</span>
+      <input class="mono" bind:value={line} placeholder={i18n.t.hub.consoleHint} onkeydown={historyKey} disabled={running} spellcheck="false" aria-label={i18n.t.hub.console} />
+      {#if running}<span class="spinner"></span>{/if}
+    </form>
+  {/if}
 </section>
 
 <style>
+  .console {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+    padding: 8px 10px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    font-family: var(--font-mono);
+  }
+
+  .console input {
+    flex: 1;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    font-size: 12.5px;
+  }
+
+  .console .prompt {
+    color: var(--accent-text);
+    font-weight: 600;
+  }
+
+  .out-cmd {
+    margin-top: 8px;
+    color: var(--accent-text);
+  }
+
+  .out {
+    margin: 2px 0 0;
+    white-space: pre-wrap;
+    color: var(--text-2);
+    font-family: inherit;
+    user-select: text;
+  }
+
+  .out.bad {
+    color: var(--danger-text);
+  }
+
   .log {
     flex: none;
     border-top: 1px solid var(--line);
