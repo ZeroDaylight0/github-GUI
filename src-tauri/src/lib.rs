@@ -1,3 +1,6 @@
+mod commands;
+mod error;
+mod git;
 mod tray;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -8,7 +11,13 @@ pub fn run() {
             tray::create(app.handle())?;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![tray::set_tray_labels])
+        .invoke_handler(tauri::generate_handler![
+            tray::set_tray_labels,
+            commands::git_info,
+            commands::repo_open,
+            commands::repo_init,
+            commands::repo_status,
+        ])
         .run(tauri::generate_context!())
         .expect("error while running Grafit");
 }
