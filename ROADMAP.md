@@ -1,81 +1,82 @@
-# План развития Grafit
+# Roadmap
 
-Цель: клиент, который подходит и одиночному разработчику, и большой компании. Ниже всё запланированное, сгруппировано по этапам. Статусы: ✅ готово, 🔨 в работе, ⬜ запланировано.
+Grafit aims to suit solo developers and large companies alike. Status: ✅ done, 🔨 in progress, ⬜ planned.
 
-## Этап 1. Основа (готово)
+## Stage 1. Foundation (done)
 
-- ✅ Своя шапка окна, трей, тёмная и светлая темы, русский и английский интерфейс
-- ✅ Системный Git со всеми его настройками (`/etc/gitconfig`, `~/.gitconfig`, хуки, ключи)
-- ✅ Открытие и перетаскивание папки, инициализация, вопрос при вложенном репозитории
-- ✅ Дерево всех файлов проекта с поиском, фильтрами и сортировкой
-- ✅ Один коммит на всё или отдельные коммиты по файлам, папкам и своим группам
-- ✅ Защита от отправки секретов, предупреждение о файлах для Git LFS
-- ✅ Слежение за папкой, история с графом веток и просмотром изменений, управление ветками
-- ✅ Ограничение размера diff с кнопкой «Всё равно показать»
+- ✅ Custom title bar, tray, dark and light themes, English and Russian UI
+- ✅ Uses the system Git with all its settings (`/etc/gitconfig`, `~/.gitconfig`, hooks, keys)
+- ✅ Open or drop a folder, initialize Git, handle nested repositories
+- ✅ Whole-project file tree with search, filters and sorting
+- ✅ One commit for everything, or a queue of separate commits built from ticked files
+- ✅ Secret detection and Git LFS warnings
+- ✅ Folder watching, history with a branch graph and diff, branch management, stash list
+- ✅ Diff size limit with a "show anyway" button
+- ✅ Live log of every git command Grafit runs
+- ✅ Clone any repository by URL
+- ✅ Full appearance customization and rebindable shortcuts
 
-## Этап 2. Аккаунты и синхронизация
+## Stage 2. Accounts and sync
 
-- 🔨 Вход в GitHub через браузер (OAuth Device Flow) и по токену, несколько аккаунтов
-- ⬜ Токены только в системном хранилище: Windows Credential Manager, libsecret / KWallet
-- ⬜ Push, pull, fetch, создание репозитория (имя, видимость, описание, README, .gitignore, лицензия, организация)
-- ⬜ Клонирование любого репозитория по ссылке
-- ⬜ SSH: генерация ключа ed25519 и загрузка в аккаунт, поддержка аппаратных ключей (FIDO2 `sk-` ключи)
-- ⬜ Встроенный портативный Git или кнопка установки, если Git не найден
+- 🔨 GitHub sign-in in the browser (OAuth device flow) and with a token, multiple accounts
+- ⬜ Tokens stored only in the OS keychain: Windows Credential Manager, libsecret / KWallet
+- ⬜ Push, pull, fetch; create repositories (name, visibility, description, README, .gitignore, license, organization)
+- ⬜ SSH: generate an ed25519 key and upload it, hardware keys (FIDO2 `sk-` keys)
+- ⬜ Bundled portable Git or an install button when Git is missing
 
-## Этап 3. Продвинутый Git
+## Stage 3. Advanced Git
 
-- ⬜ Построчный и блочный стейджинг, unstage, discard
-- ⬜ Трёхсторонний редактор конфликтов (Ours | Base | Theirs и Result)
-- ⬜ Интерактивный rebase с перетаскиванием (pick, reword, edit, squash, fixup, drop)
-- ⬜ Stash, amend, reset, revert, cherry-pick, теги
-- ⬜ Reflog и восстановление потерянных коммитов и веток
-- ⬜ Blame и история файла с учётом переименований (`log --follow`)
+- ⬜ Line and hunk staging, unstage, discard
+- ⬜ Three-way conflict editor (Ours, Base, Theirs and Result)
+- ⬜ Interactive rebase with drag and drop (pick, reword, edit, squash, fixup, drop)
+- ⬜ Stash actions, amend, reset, revert, cherry-pick, tags
+- ⬜ Reflog and recovery of lost commits and branches
+- ⬜ Blame and file history across renames (`log --follow`)
 - ⬜ Worktrees, submodules, subtree
-- ⬜ Полноценный Git LFS: трекинг по маске, pull и fetch, lock и unlock
-- ⬜ Подпись коммитов и тегов (GPG, SSH, S/MIME)
-- ⬜ Хуки с выводом логов в реальном времени и правильным `PATH`
-- ⬜ Создание и применение патчей (`format-patch`, `apply`, `am`)
-- ⬜ Журнал всех выполненных git-команд и встроенный терминал
+- ⬜ Full Git LFS: tracking by pattern, pull and fetch, lock and unlock
+- ⬜ Commit and tag signing (GPG, SSH, S/MIME)
+- ⬜ Hooks with live output and the right `PATH`
+- ⬜ Create and apply patches (`format-patch`, `apply`, `am`)
+- ⬜ Built-in terminal
 
-## Этап 4. Хостинги и код-ревью
+## Stage 4. Hosting and code review
 
-- ⬜ GitHub Enterprise Server, GitLab (облако и Self-Managed), Gitea и Forgejo, Bitbucket Data Center, Azure DevOps Server
-- ⬜ Pull и Merge Requests: списки, просмотр, комментарии к строкам, предложения правок, approve
-- ⬜ Issues, релизы с загрузкой файлов, настройки репозитория
-- ⬜ Статусы CI (GitHub Actions, GitLab CI, Jenkins) у коммитов и PR, просмотр логов
-- ⬜ Номер задачи из названия ветки (Jira, Linear, YouTrack) в сообщении коммита, кликабельные ссылки
-- ⬜ Открытие файла на нужной строке в VS Code, JetBrains, Neovim; Grafit как внешний diff и merge инструмент
+- ⬜ GitHub Enterprise Server, GitLab (cloud and self-managed), Gitea and Forgejo, Bitbucket Data Center, Azure DevOps Server
+- ⬜ Pull and merge requests: lists, review, line comments, suggestions, approvals
+- ⬜ Issues, releases with uploads, repository settings
+- ⬜ CI status (GitHub Actions, GitLab CI, Jenkins) on commits and pull requests, with logs
+- ⬜ Ticket numbers from branch names (Jira, Linear, YouTrack) in commit messages, clickable links
+- ⬜ Open a file at a line in VS Code, JetBrains IDEs or Neovim; Grafit as an external diff and merge tool
 
-## Этап 5. Масштаб и производительность
+## Stage 5. Scale and performance
 
-- ⬜ Виртуальная прокрутка списков файлов, истории и diff (десятки тысяч строк без подвисаний)
-- ⬜ Потоковое чтение вывода git в Rust вместо чтения целиком
-- ⬜ Partial clone, sparse checkout, FSMonitor, commit-graph для монорепозиториев
-- ⬜ Вкладки и рабочие пространства: группы репозиториев, pull всей группы одной кнопкой
-- ⬜ Бенчмарки скорости и памяти в README
+- ⬜ Virtual scrolling for files, history and diffs (tens of thousands of rows)
+- ⬜ Streaming git output in Rust instead of reading it whole
+- ⬜ Partial clone, sparse checkout, FSMonitor and commit-graph for monorepos
+- ⬜ Tabs and workspaces: repository groups, pull a whole group at once
+- ⬜ Published speed and memory benchmarks
 
-## Этап 6. Корпоративная готовность
+## Stage 6. Enterprise readiness
 
-- ⬜ Системные прокси HTTP/HTTPS/SOCKS5, в том числе с NTLM и Kerberos
-- ⬜ Корпоративные корневые сертификаты (Custom Root CA)
-- ⬜ SSO и OAuth со своими client ID для корпоративных инстансов
-- ⬜ Режим без интернета: никаких скрытых запросов, отключаемые обновления и аватарки
-- ⬜ Централизованные настройки администратора (`/etc/grafit/config.json`, реестр Windows): адрес корпоративного GitLab, запрет автообновления
-- ⬜ Тихая установка (`msiexec /qn`), пакеты Winget, Chocolatey, Scoop, Flatpak, Snap, deb, rpm, AUR
-- ⬜ Подпись исполняемых файлов для Windows SmartScreen (нужен сертификат подписи кода)
-- ⬜ Диагностический архив для баг-репортов без приватных данных
-- ⬜ Доступность: полная работа с клавиатуры, палитра команд `Ctrl+Shift+P`, скринридеры, высококонтрастная тема (WCAG, Section 508)
+- ⬜ System HTTP/HTTPS/SOCKS5 proxies, including NTLM and Kerberos
+- ⬜ Corporate root certificates (custom root CA)
+- ⬜ SSO and OAuth with custom client IDs for self-hosted instances
+- ⬜ Offline mode: no hidden requests; updates and avatars can be switched off
+- ⬜ Central admin configuration (`/etc/grafit/config.json`, Windows registry)
+- ⬜ Silent install (`msiexec /qn`), Winget, Chocolatey, Scoop, Flatpak, Snap, deb, rpm, AUR
+- ⬜ Signed executables for Windows SmartScreen
+- ⬜ Diagnostic archive for bug reports without private data
+- ⬜ Accessibility: full keyboard control, command palette, screen readers, high-contrast theme (WCAG, Section 508)
 
-## Этап 7. Внешний вид и уведомления
+## Stage 7. Notifications and updates
 
-- ⬜ Свои уведомления со скруглёнными краями, настраиваемые, со звуками (выкл., звуки Windows, свои файлы)
-- ⬜ Полная настройка внешнего вида: фоны, заливки, акцентные цвета, свои темы, импорт и экспорт тем
-- ⬜ Автообновление по галочке
+- ⬜ Custom rounded notifications with sounds (off, Windows sounds, your own files)
+- ⬜ Opt-in auto-update
 
-## Качество и доверие
+## Quality and trust
 
-- ⬜ CI: сборка под Windows и Linux, тесты, `cargo audit`, `npm audit`
-- ⬜ SBOM со списком всех библиотек и их лицензий
-- ⬜ E2E-тесты на реальных репозиториях
-- ⬜ `CONTRIBUTING.md`, `SECURITY.md`, описание архитектуры
-- ⬜ Локализация через словари, удобные для перевода сообществом
+- ⬜ CI: Windows and Linux builds, tests, `cargo audit`, `npm audit`
+- ⬜ SBOM listing every library and its license
+- ⬜ End-to-end tests on real repositories
+- ⬜ `CONTRIBUTING.md`, `SECURITY.md`, architecture overview
+- ⬜ Translation-friendly locale files for community translations
