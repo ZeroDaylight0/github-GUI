@@ -287,11 +287,12 @@
             />
           </svg>
           <span class="subject">
-            {#each row.commit.refs.slice(0, 2) as ref (ref)}
-              <span class="ref {refClass(ref)}">{ref.replace("tag: ", "")}</span>
+            <!-- One label and a "+N" for the rest keeps room for the message; all names are in the tooltip. -->
+            {#each row.commit.refs.slice(0, 1) as ref (ref)}
+              <span class="ref {refClass(ref)}" title={ref.replace("tag: ", "")}>{ref.replace("tag: ", "")}</span>
             {/each}
-            {#if row.commit.refs.length > 2}
-              <span class="ref more" title={row.commit.refs.slice(2).join(", ")}>+{row.commit.refs.length - 2}</span>
+            {#if row.commit.refs.length > 1}
+              <span class="ref more" title={row.commit.refs.slice(1).join(", ")}>+{row.commit.refs.length - 1}</span>
             {/if}
             <span class="subj-text">{#each ticketParts(row.commit.subject) as part, k (k)}{#if part.id}<span class="ticket-link" role="link" tabindex="-1" onclick={(e) => openTicket(e, part.id!)} onkeydown={() => {}}>{part.text}</span>{:else}{part.text}{/if}{/each}</span>
           </span>
@@ -499,16 +500,16 @@
 
   .subj-text {
     flex: 1 1 0;
-    min-width: 70px;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
   }
 
   .ref {
     display: inline-block;
-    flex: 0 1 auto;
-    min-width: 58px;
-    max-width: 130px;
+    flex: 0 0 auto;
+    min-width: 0;
+    max-width: min(130px, 40%);
     overflow: hidden;
     text-overflow: ellipsis;
     margin-right: 6px;
