@@ -3,6 +3,21 @@
  * It lets the interface be developed, tested and screenshotted without a real repository.
  */
 import type {
+  BlameLine,
+  ConsoleResult,
+  FileCommit,
+  Hook,
+  LfsInfo,
+  NetConfig,
+  OperationState,
+  PullDetail,
+  RebaseCommit,
+  RebaseStep,
+  ReflogEntry,
+  Signing,
+  SshKey,
+  Submodule,
+  Worktree,
   Account,
   DeviceCode,
   DevicePoll,
@@ -74,6 +89,27 @@ let stashes: Stash[] | null = null;
 let tags: Tag[] = [{ name: "v1.4.0", oid: "9be0d17", message: "Release 1.4.0", time: unix() - 10_800 }];
 let devicePolls = 0;
 let ahead = 1;
+let signing: Signing = { enabled: false, format: "ssh", key: "" };
+let hooks: Hook[] = [
+  { name: "pre-commit", enabled: true },
+  { name: "commit-msg", enabled: false },
+];
+let lfsPatterns = ["*.mp4", "*.psd"];
+let sshKeys: SshKey[] = [
+  { name: "id_ed25519.pub", path: "C:\\Users\\dev\\.ssh\\id_ed25519.pub", kind: "ssh-ed25519", comment: "dev@laptop", public: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDemoKeyOnly dev@laptop" },
+];
+let conflictState: OperationState = { kind: null, conflicts: [] };
+const conflictText = [
+  "export function total(cart: Cart) {",
+  "<<<<<<< HEAD",
+  "  return cart.items.reduce((s, i) => s + i.price * i.qty, 0);",
+  "=======",
+  "  const sum = cart.items.reduce((s, i) => s + i.price * i.qty, 0);",
+  "  return sum - (cart.discount ?? 0);",
+  ">>>>>>> hotfix/cart-total",
+  "}",
+  "",
+].join("\n");
 let behind = 2;
 
 export const mock = {
@@ -309,6 +345,162 @@ export const mock = {
     await wait(700);
     return `https://github.com/acme-dev/${repo.name}`;
   },
+  hostingPullDetail: async (_p: string, number: number): Promise<PullDetail> => {
+    await wait(300);
+    return {
+      number,
+      title: number === 48 ? "Card payments via Stripe" : "Rate limit the login endpoint",
+      body: "Adds Stripe payment intents for card payments.\n\n- New `/payments` route\n- Webhook handler\n- Tests for refunds",
+      author: "dev-a",
+      state: "open",
+      draft: false,
+      head: "feature/payments",
+      base: "main",
+      url: `https://github.com/acme/shop-api/pull/${number}`,
+      mergeable: true,
+      files: [
+        { path: "src/payments/stripe.ts", status: "added", additions: 64, deletions: 0, patch: "@@ -0,0 +1,6 @@\n+import Stripe from \"stripe\";\n+\n+export const stripe = new Stripe(process.env.STRIPE_KEY!);\n+\n+export const createIntent = (amount: number, currency: string) =>\n+  stripe.paymentIntents.create({ amount, currency });" },
+        { path: "src/server.ts", status: "modified", additions: 2, deletions: 1, patch: "@@ -12,7 +12,8 @@\n const app = express();\n-app.use(express.json());\n+app.use(express.json({ limit: \"1mb\" }));\n+app.use(\"/payments\", payments);" },
+      ],
+    };
+  },
+  hostingReview: async () => {
+    await wait(400);
+  },
+  hostingMerge: async () => {
+    await wait(600);
+  },
+  hostingAddSshKey: async () => {
+    await wait(500);
+  },
+
+  fileDiff: async (_p: string, file: string, staged: boolean): Promise<string> =>
+    staged
+      ? ""
+      : [
+          `diff --git a/${file} b/${file}`,
+          `--- a/${file}`,
+          `+++ b/${file}`,
+          "@@ -3,6 +3,7 @@ import { logger } from \"./lib/logger\";",
+          " ",
+          " const app = express();",
+          "-app.use(express.json());",
+          "+app.use(express.json({ limit: \"1mb\" }));",
+          "+app.use(requestId());",
+          " ",
+          "@@ -20,4 +21,5 @@ app.listen(port, () => {",
+          "   logger.info(`listening on ${port}`);",
+          "+  logger.info(\"payments enabled\");",
+          " });",
+        ].join("\n"),
+  patchApply: async () => {},
+  operationState: async (): Promise<OperationState> => conflictState,
+  operationContinue: async () => {
+    conflictState = { kind: null, conflicts: [] };
+  },
+  conflictRead: async (): Promise<string> => conflictText,
+  conflictResolve: async (_p: string, file: string) => {
+    conflictState = { ...conflictState, conflicts: conflictState.conflicts.filter((f) => f !== file) };
+  },
+  conflictTake: async (_p: string, file: string) => {
+    conflictState = { ...conflictState, conflicts: conflictState.conflicts.filter((f) => f !== file) };
+  },
+  branchMerge: async (_p: string, name: string) => {
+    await wait(400);
+    if (name.startsWith("hotfix")) {
+      conflictState = { kind: "merge", conflicts: ["src/cart/total.ts"] };
+      throw "CONFLICT (content): Merge conflict in src/cart/total.ts\nAutomatic merge failed; fix conflicts and then commit the result.";
+    }
+  },
+  branchRebase: async () => {
+    await wait(400);
+  },
+  rebaseCommits: async (): Promise<RebaseCommit[]> => [
+    { oid: "5aa21f8c00000000000000000000000000000000", subject: "chore: update dependencies", author: "dev-a" },
+    { oid: "1f0ce55b00000000000000000000000000000000", subject: "feat: payment webhooks", author: "dev-a" },
+    { oid: "72c3a90e00000000000000000000000000000000", subject: "feat: payment model and migrations", author: "dev-b" },
+    { oid: "a41f9c2e00000000000000000000000000000000", subject: "feat: card payments via Stripe", author: "dev-a" },
+  ],
+  rebaseRun: async (_p: string, _b: string, _steps: RebaseStep[]) => {
+    await wait(700);
+  },
+  repoReflog: async (): Promise<ReflogEntry[]> => [
+    { oid: "a41f9c2e", selector: "HEAD@{0}", action: "commit: feat: card payments via Stripe", time: now - 600 },
+    { oid: "72c3a90e", selector: "HEAD@{1}", action: "commit: feat: payment model and migrations", time: now - 7_200 },
+    { oid: "9be0d17a", selector: "HEAD@{2}", action: "checkout: moving from main to feature/payments", time: now - 9_000 },
+    { oid: "3c1d2e4f", selector: "HEAD@{3}", action: "reset: moving to HEAD~1", time: now - 9_600 },
+    { oid: "9be0d17a", selector: "HEAD@{4}", action: "commit: release: 1.4.0", time: now - 10_800 },
+  ],
+  fileHistory: async (_p: string, file: string): Promise<FileCommit[]> => [
+    { oid: "a41f9c2e", subject: "feat: card payments via Stripe", author: "dev-a", time: now - 600, path: file },
+    { oid: "1f0ce55b", subject: "feat: payment webhooks", author: "dev-a", time: now - 86_400, path: file },
+    { oid: "0c9d8e7f", subject: "init: API skeleton", author: "dev-a", time: now - 259_200, path: file.replace("server", "index") },
+  ],
+  fileBlame: async (): Promise<BlameLine[]> =>
+    [
+      ["0c9d8e7f", "dev-a", 259_200, "init: API skeleton", 'import express from "express";'],
+      ["0c9d8e7f", "dev-a", 259_200, "init: API skeleton", 'import { logger } from "./lib/logger";'],
+      ["0c9d8e7f", "dev-a", 259_200, "init: API skeleton", ""],
+      ["0c9d8e7f", "dev-a", 259_200, "init: API skeleton", "const app = express();"],
+      ["1f0ce55b", "dev-a", 86_400, "feat: payment webhooks", "app.use(express.json());"],
+      ["1f0ce55b", "dev-a", 86_400, "feat: payment webhooks", 'app.use("/webhooks", webhooks);'],
+      ["a41f9c2e", "dev-a", 600, "feat: card payments via Stripe", 'app.use("/payments", payments);'],
+      ["0c9d8e7f", "dev-a", 259_200, "init: API skeleton", 'app.get("/health", health);'],
+    ].map(([oid, author, ago, summary, text], i) => ({
+      oid: oid as string,
+      author: author as string,
+      time: now - (ago as number),
+      summary: summary as string,
+      line: i + 1,
+      text: text as string,
+    })),
+  repoWorktrees: async (): Promise<Worktree[]> => [
+    { path: DEMO_PATH, branch: "feature/payments", head: "a41f9c2", main: true, locked: false },
+    { path: "C:\\Projects\\shop-api-hotfix", branch: "hotfix/cart-total", head: "e88a012", main: false, locked: false },
+  ],
+  worktreeAdd: async () => {},
+  worktreeRemove: async () => {},
+  repoSubmodules: async (): Promise<Submodule[]> => [
+    { path: "vendor/payments-sdk", oid: "4e5f6a7", state: "ok", describe: "v2.3.1" },
+    { path: "docs/theme", oid: "8b9c0d1", state: "uninitialized", describe: null },
+  ],
+  submodulesUpdate: async (): Promise<string> => (await wait(500), "Submodule path 'docs/theme': checked out '8b9c0d1'"),
+  lfsInfo: async (): Promise<LfsInfo> => ({ installed: true, version: "git-lfs/3.6.0", patterns: lfsPatterns }),
+  lfsTrack: async (_p: string, pattern: string, untrack: boolean) => {
+    lfsPatterns = untrack ? lfsPatterns.filter((x) => x !== pattern) : [...lfsPatterns, pattern];
+  },
+  lfsPull: async (): Promise<string> => "Downloading LFS objects: 100% (3/3), 148 MB",
+  signingGet: async (): Promise<Signing> => signing,
+  signingSet: async (_p: string, s: Signing) => {
+    signing = s;
+  },
+  repoHooks: async (): Promise<Hook[]> => hooks,
+  hookToggle: async (_p: string, name: string, enable: boolean) => {
+    hooks = hooks.map((h) => (h.name === name ? { ...h, enabled: enable } : h));
+  },
+  patchCreate: async (): Promise<string[]> => ["C:\\Patches\\0001-feat-card-payments-via-Stripe.patch"],
+  patchApplyFile: async (): Promise<string> => "Applying: feat: card payments via Stripe",
+  gitConsole: async (_p: string, line: string): Promise<ConsoleResult> => {
+    const cmd = line.replace(/^git\s+/, "").trim();
+    if (cmd.startsWith("status")) return { ok: true, output: "On branch feature/payments\nYour branch is ahead of 'origin/feature/payments' by 1 commit.\n\nChanges not staged for commit:\n\tmodified:   src/server.ts\n\tmodified:   src/routes/users.ts\n" };
+    if (cmd.startsWith("log")) return { ok: true, output: history.map((c) => `${c.oid.slice(0, 7)} ${c.subject}`).join("\n") };
+    if (cmd.startsWith("branch")) return { ok: true, output: branches.filter((b) => !b.remote).map((b) => `${b.current ? "*" : " "} ${b.name}`).join("\n") };
+    return { ok: false, output: `This is the web demo: try "git status", "git log" or "git branch".` };
+  },
+
+  adminPolicy: async (): Promise<Record<string, unknown> | null> => null,
+  saveText: async () => {},
+  revealFolder: async () => {},
+  openInEditor: async () => {},
+  installedEditors: async (): Promise<string[]> => ["code", "idea"],
+  openTerminal: async () => {},
+  sshKeys: async (): Promise<SshKey[]> => sshKeys,
+  sshGenerate: async (comment: string): Promise<SshKey> => {
+    const k: SshKey = { name: "id_ed25519_grafit.pub", path: "C:\\Users\\dev\\.ssh\\id_ed25519_grafit.pub", kind: "ssh-ed25519", comment, public: `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGrafitDemo ${comment}` };
+    sshKeys = [...sshKeys, k];
+    return k;
+  },
+  netConfigure: async (_c: NetConfig) => {},
 };
 
 const now = Math.floor(Date.now() / 1000);

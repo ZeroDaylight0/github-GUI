@@ -62,6 +62,124 @@ export interface CommitPlan {
   message: string;
   description?: string;
   files: string[];
+  /** Replace the last commit. */
+  amend?: boolean;
+  /** Commit only what is staged (hunks), ignoring `files`. */
+  stagedOnly?: boolean;
+}
+
+export interface OperationState {
+  kind: "merge" | "rebase" | "cherry-pick" | "revert" | null;
+  conflicts: string[];
+}
+
+export interface RebaseCommit {
+  oid: string;
+  subject: string;
+  author: string;
+}
+
+export interface RebaseStep {
+  action: "pick" | "reword" | "squash" | "fixup" | "drop";
+  oid: string;
+  message?: string;
+}
+
+export interface ReflogEntry {
+  oid: string;
+  selector: string;
+  action: string;
+  time: number;
+}
+
+export interface FileCommit {
+  oid: string;
+  subject: string;
+  author: string;
+  time: number;
+  path: string;
+}
+
+export interface BlameLine {
+  oid: string;
+  author: string;
+  time: number;
+  summary: string;
+  line: number;
+  text: string;
+}
+
+export interface Worktree {
+  path: string;
+  branch: string | null;
+  head: string;
+  main: boolean;
+  locked: boolean;
+}
+
+export interface Submodule {
+  path: string;
+  oid: string;
+  state: "ok" | "modified" | "uninitialized" | "conflict";
+  describe: string | null;
+}
+
+export interface LfsInfo {
+  installed: boolean;
+  version: string | null;
+  patterns: string[];
+}
+
+export interface Signing {
+  enabled: boolean;
+  format: "openpgp" | "ssh" | "x509";
+  key: string;
+}
+
+export interface Hook {
+  name: string;
+  enabled: boolean;
+}
+
+export interface ConsoleResult {
+  ok: boolean;
+  output: string;
+}
+
+export interface SshKey {
+  name: string;
+  path: string;
+  kind: string;
+  comment: string;
+  public: string;
+}
+
+export interface PullFile {
+  path: string;
+  status: string;
+  additions: number;
+  deletions: number;
+  patch: string | null;
+}
+
+export interface PullDetail {
+  number: number;
+  title: string;
+  body: string;
+  author: string;
+  state: string;
+  draft: boolean;
+  head: string;
+  base: string;
+  url: string;
+  mergeable: boolean | null;
+  files: PullFile[];
+}
+
+export interface NetConfig {
+  proxy?: string;
+  caFile?: string;
+  offline: boolean;
 }
 
 export interface CommitResult {
@@ -313,6 +431,56 @@ const real = {
   hostingUserRepos: (accountId: string) => invoke<RemoteRepoSummary[]>("hosting_user_repos", { accountId }),
   hostingPublish: (path: string, accountId: string, repo: NewRepo) =>
     invoke<string>("hosting_publish", { path, accountId, repo }),
+  hostingPullDetail: (path: string, number: number) => invoke<PullDetail>("hosting_pull_detail", { path, number }),
+  hostingReview: (path: string, number: number, event: "approve" | "request_changes" | "comment", body: string) =>
+    invoke<void>("hosting_review", { path, number, event, body }),
+  hostingMerge: (path: string, number: number, method: "merge" | "squash" | "rebase") =>
+    invoke<void>("hosting_merge", { path, number, method }),
+  hostingAddSshKey: (accountId: string, title: string, key: string) =>
+    invoke<void>("hosting_add_ssh_key", { accountId, title, key }),
+
+  fileDiff: (path: string, file: string, staged: boolean) => invoke<string>("file_diff", { path, file, staged }),
+  patchApply: (path: string, patch: string, cached: boolean, reverse: boolean) =>
+    invoke<void>("patch_apply", { path, patch, cached, reverse }),
+  operationState: (path: string) => invoke<OperationState>("operation_state", { path }),
+  operationContinue: (path: string) => invoke<void>("operation_continue", { path }),
+  conflictRead: (path: string, file: string) => invoke<string>("conflict_read", { path, file }),
+  conflictResolve: (path: string, file: string, content: string) => invoke<void>("conflict_resolve", { path, file, content }),
+  conflictTake: (path: string, file: string, side: "ours" | "theirs") => invoke<void>("conflict_take", { path, file, side }),
+  branchMerge: (path: string, name: string, noFf: boolean) => invoke<void>("branch_merge", { path, name, noFf }),
+  branchRebase: (path: string, name: string) => invoke<void>("branch_rebase", { path, name }),
+  rebaseCommits: (path: string, base: string) => invoke<RebaseCommit[]>("rebase_commits", { path, base }),
+  rebaseRun: (path: string, base: string, steps: RebaseStep[]) => invoke<void>("rebase_run", { path, base, steps }),
+  repoReflog: (path: string) => invoke<ReflogEntry[]>("repo_reflog", { path }),
+  fileHistory: (path: string, file: string) => invoke<FileCommit[]>("file_history", { path, file }),
+  fileBlame: (path: string, file: string) => invoke<BlameLine[]>("file_blame", { path, file }),
+  repoWorktrees: (path: string) => invoke<Worktree[]>("repo_worktrees", { path }),
+  worktreeAdd: (path: string, dir: string, branch: string, create: boolean) =>
+    invoke<void>("worktree_add", { path, dir, branch, create }),
+  worktreeRemove: (path: string, dir: string, force: boolean) => invoke<void>("worktree_remove", { path, dir, force }),
+  repoSubmodules: (path: string) => invoke<Submodule[]>("repo_submodules", { path }),
+  submodulesUpdate: (path: string) => invoke<string>("submodules_update", { path }),
+  lfsInfo: (path: string) => invoke<LfsInfo>("lfs_info", { path }),
+  lfsTrack: (path: string, pattern: string, untrack: boolean) => invoke<void>("lfs_track", { path, pattern, untrack }),
+  lfsPull: (path: string) => invoke<string>("lfs_pull", { path }),
+  signingGet: (path: string) => invoke<Signing>("signing_get", { path }),
+  signingSet: (path: string, signing: Signing) => invoke<void>("signing_set", { path, signing }),
+  repoHooks: (path: string) => invoke<Hook[]>("repo_hooks", { path }),
+  hookToggle: (path: string, name: string, enable: boolean) => invoke<void>("hook_toggle", { path, name, enable }),
+  patchCreate: (path: string, oid: string, dest: string) => invoke<string[]>("patch_create", { path, oid, dest }),
+  patchApplyFile: (path: string, file: string) => invoke<string>("patch_apply_file", { path, file }),
+  gitConsole: (path: string, line: string) => invoke<ConsoleResult>("git_console", { path, line }),
+
+  adminPolicy: () => invoke<Record<string, unknown> | null>("admin_policy"),
+  saveText: (path: string, text: string) => invoke<void>("save_text", { path, text }),
+  revealFolder: (path: string) => invoke<void>("reveal_folder", { path }),
+  openInEditor: (path: string, editor: string, file?: string, line?: number) =>
+    invoke<void>("open_in_editor", { path, editor, file, line }),
+  installedEditors: () => invoke<string[]>("installed_editors"),
+  openTerminal: (path: string) => invoke<void>("open_terminal", { path }),
+  sshKeys: () => invoke<SshKey[]>("ssh_keys"),
+  sshGenerate: (comment: string, passphrase?: string) => invoke<SshKey>("ssh_generate", { comment, passphrase }),
+  netConfigure: (config: NetConfig) => invoke<void>("net_configure", { config }),
 };
 
 export type Api = typeof real;
