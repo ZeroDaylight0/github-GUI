@@ -1,6 +1,8 @@
+mod accounts;
 mod commands;
 mod error;
 mod git;
+mod hosting;
 mod tray;
 mod watcher;
 
@@ -14,6 +16,7 @@ pub fn run() {
         .setup(|app| {
             tray::create(app.handle())?;
             watcher::init(app.handle());
+            accounts::init(app.handle());
             let handle = app.handle().clone();
             git::cmdlog::set_sink(Box::new(move |entry| {
                 let _ = handle.emit("git-command", entry);
@@ -38,6 +41,38 @@ pub fn run() {
             commands::branch_create,
             commands::branch_delete,
             commands::git_command_log,
+            commands::repo_fetch,
+            commands::repo_pull,
+            commands::repo_push,
+            commands::tag_push,
+            commands::files_stage,
+            commands::files_unstage,
+            commands::files_discard,
+            commands::worktree_diff,
+            commands::commit_undo,
+            commands::commit_amend,
+            commands::commit_revert,
+            commands::commit_cherry_pick,
+            commands::repo_reset,
+            commands::operation_abort,
+            commands::repo_tags,
+            commands::tag_create,
+            commands::tag_delete,
+            commands::stash_push,
+            commands::stash_action,
+            commands::remote_add,
+            hosting::hosting_repo,
+            hosting::hosting_pulls,
+            hosting::hosting_issues,
+            hosting::hosting_runs,
+            hosting::hosting_releases,
+            hosting::hosting_create_pull,
+            hosting::hosting_user_repos,
+            hosting::hosting_publish,
+            accounts::accounts_list,
+            accounts::account_add,
+            accounts::account_remove,
+            accounts::account_set_default,
             watcher::watch_repo,
             watcher::unwatch_repo,
         ])

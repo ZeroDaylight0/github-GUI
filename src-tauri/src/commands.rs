@@ -1,7 +1,13 @@
 use std::path::PathBuf;
 
 use crate::error::{Error, Result};
-use crate::git::{branches, cmdlog, commit, files, history, repo, runner, stash, status};
+use tauri::State;
+
+use crate::accounts::Accounts;
+use crate::git::{
+    branches, cmdlog, commit, files, history, ops, repo, runner, stash, status, sync,
+};
+use crate::hosting;
 
 /// Runs blocking git work off the async runtime so the UI never waits on the main thread.
 async fn blocking<T, F>(f: F) -> Result<T>
@@ -31,8 +37,13 @@ pub async fn repo_init(path: PathBuf, default_branch: Option<String>) -> Result<
 }
 
 #[tauri::command]
-pub async fn repo_clone(url: String, parent: PathBuf) -> Result<repo::RepoInfo> {
-    blocking(move || repo::clone(&url, &parent)).await
+pub async fn repo_clone(
+    state: State<'_, Accounts>,
+    url: String,
+    parent: PathBuf,
+) -> Result<repo::RepoInfo> {
+    let envs = hosting::env_for_url(&state, &url);
+    blocking(move || repo::clone_with(&url, &parent, &envs)).await
 }
 
 #[tauri::command]
@@ -101,4 +112,135 @@ pub fn git_command_log() -> Vec<cmdlog::Entry> {
 #[tauri::command]
 pub async fn branch_delete(path: PathBuf, name: String, force: bool) -> Result<()> {
     blocking(move || branches::delete(&path, &name, force)).await
+}
+
+#[tauri::command]
+pub async fn repo_fetch(state: State<'_, Accounts>, path: PathBuf) -> Result<sync::SyncResult> {
+    let envs = hosting::git_env(&state, &path);
+    blocking(move || sync::fetch(&path, &envs)).await
+}
+
+#[tauri::command]
+pub async fn repo_pull(
+    state: State<'_, Accounts>,
+    path: PathBuf,
+    mode: sync::PullMode,
+) -> Result<sync::SyncResult> {
+    let envs = hosting::git_env(&state, &path);
+    blocking(move || sync::pull(&path, mode, &envs)).await
+}
+
+#[tauri::command]
+pub async fn repo_push(
+    state: State<'_, Accounts>,
+    path: PathBuf,
+    force: bool,
+    tags: bool,
+) -> Result<sync::SyncResult> {
+    let envs = hosting::git_env(&state, &path);
+    blocking(move || sync::push(&path, force, tags, &envs)).await
+}
+
+#[tauri::command]
+pub async fn tag_push(
+    state: State<'_, Accounts>,
+    path: PathBuf,
+    name: String,
+) -> Result<sync::SyncResult> {
+    let envs = hosting::git_env(&state, &path);
+    blocking(move || sync::push_tag(&path, &name, &envs)).await
+}
+
+#[tauri::command]
+pub async fn files_stage(path: PathBuf, files: Vec<String>) -> Result<()> {
+    blocking(move || ops::stage(&path, &files)).await
+}
+
+#[tauri::command]
+pub async fn files_unstage(path: PathBuf, files: Vec<String>) -> Result<()> {
+    blocking(move || ops::unstage(&path, &files)).await
+}
+
+#[tauri::command]
+pub async fn files_discard(path: PathBuf, items: Vec<ops::DiscardItem>) -> Result<()> {
+    blocking(move || ops::discard(&path, &items)).await
+}
+
+#[tauri::command]
+pub async fn worktree_diff(
+    path: PathBuf,
+    file: String,
+    untracked: bool,
+    full: Option<bool>,
+) -> Result<history::Diff> {
+    blocking(move || ops::worktree_diff(&path, &file, untracked, full.unwrap_or(false))).await
+}
+
+#[tauri::command]
+pub async fn commit_undo(path: PathBuf) -> Result<()> {
+    blocking(move || ops::undo_last_commit(&path)).await
+}
+
+#[tauri::command]
+pub async fn commit_amend(path: PathBuf, message: String) -> Result<()> {
+    blocking(move || ops::amend_message(&path, &message)).await
+}
+
+#[tauri::command]
+pub async fn commit_revert(path: PathBuf, oid: String) -> Result<()> {
+    blocking(move || ops::revert(&path, &oid)).await
+}
+
+#[tauri::command]
+pub async fn commit_cherry_pick(path: PathBuf, oid: String) -> Result<()> {
+    blocking(move || ops::cherry_pick(&path, &oid)).await
+}
+
+#[tauri::command]
+pub async fn repo_reset(path: PathBuf, oid: String, mode: ops::ResetMode) -> Result<()> {
+    blocking(move || ops::reset(&path, &oid, mode)).await
+}
+
+#[tauri::command]
+pub async fn operation_abort(path: PathBuf) -> Result<()> {
+    blocking(move || ops::abort_operation(&path)).await
+}
+
+#[tauri::command]
+pub async fn repo_tags(path: PathBuf) -> Result<Vec<ops::Tag>> {
+    blocking(move || ops::tags(&path)).await
+}
+
+#[tauri::command]
+pub async fn tag_create(
+    path: PathBuf,
+    name: String,
+    oid: String,
+    message: Option<String>,
+) -> Result<()> {
+    blocking(move || ops::tag_create(&path, &name, &oid, message.as_deref())).await
+}
+
+#[tauri::command]
+pub async fn tag_delete(path: PathBuf, name: String) -> Result<()> {
+    blocking(move || ops::tag_delete(&path, &name)).await
+}
+
+#[tauri::command]
+pub async fn stash_push(path: PathBuf, message: Option<String>, untracked: bool) -> Result<()> {
+    blocking(move || ops::stash_push(&path, message.as_deref(), untracked)).await
+}
+
+#[tauri::command]
+pub async fn stash_action(path: PathBuf, name: String, action: ops::StashAction) -> Result<()> {
+    blocking(move || ops::stash_action(&path, &name, action)).await
+}
+
+#[tauri::command]
+pub async fn remote_add(path: PathBuf, name: String, url: String) -> Result<repo::RepoInfo> {
+    blocking(move || {
+        ops::remote_add(&path, &name, &url)?;
+        repo::inspect(&path)
+    })
+    .await
 }
