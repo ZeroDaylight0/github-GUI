@@ -21,6 +21,9 @@
   import BranchesView from "../BranchesView.svelte";
   import BranchPanel from "./BranchPanel.svelte";
   import CommandLog from "./CommandLog.svelte";
+  import HostingView from "../HostingView.svelte";
+  import PublishDialog from "../PublishDialog.svelte";
+  import { tip } from "$lib/tooltip";
 
   let {
     section = $bindable("changes"),
@@ -53,7 +56,10 @@
     { id: "terminal", icon: "terminal", label: () => t.terminal },
   ];
 
-  const soon = new Set<AdvancedSection>(["prs", "issues", "actions", "releases"]);
+  const h = $derived(i18n.t.hub);
+  const hosted = new Set<AdvancedSection>(["prs", "issues", "actions", "releases"]);
+  const hasRemote = $derived((project.repo?.remotes.length ?? 0) > 0);
+  let publishOpen = $state(false);
   const simpleSections = new Set<AdvancedSection>(["changes", "history"]);
   const items = $derived(simple ? rail.filter((r) => simpleSections.has(r.id)) : rail);
 
@@ -63,7 +69,10 @@
   });
 </script>
 
+{#if publishOpen}<PublishDialog onclose={() => (publishOpen = false)} />{/if}
+
 <div class="adv">
+  {#if !simple}
   <nav class="rail" aria-label={t.sections}>
     {#each items as item (item.id)}
       <button
@@ -71,7 +80,7 @@
         class:on={section === item.id}
         aria-label={item.label()}
         aria-current={section === item.id ? "page" : undefined}
-        title={item.label()}
+        use:tip={item.label()}
         onclick={() => (section = item.id)}
       >
         <Icon name={item.icon} size={17} />
@@ -79,25 +88,46 @@
       </button>
     {/each}
     <span class="grow"></span>
-    <button class="rail-btn" aria-label={t.repoSettings} title={t.repoSettings} onclick={() => ui.openSettings()}>
+    <button class="rail-btn" aria-label={t.repoSettings} use:tip={t.repoSettings} onclick={() => ui.openSettings()}>
       <Icon name="settings" size={17} />
     </button>
   </nav>
+  {/if}
 
   {#if side}{@render side()}{:else}<BranchPanel />{/if}
 
   <div class="col">
     <header class="top">
       {@render header()}
-      <button class="sync" disabled title={t.needsAccount}>
-        <Icon name="down" size={14} />{t.pull}
-        {#if branch?.behind}<span class="mono n">↓{branch.behind}</span>{/if}
-      </button>
-      <button class="sync accent" disabled title={t.needsAccount}>
-        <Icon name="up" size={14} />{t.push}
-        {#if branch?.ahead}<span class="mono n">↑{branch.ahead}</span>{/if}
-      </button>
+      {#if hasRemote}
+        <button class="sync icon-only" disabled={!!project.syncing} use:tip={h.fetchHint} aria-label={h.fetch} onclick={() => project.fetch()}>
+          {#if project.syncing === "fetch"}<span class="spinner"></span>{:else}<Icon name="fetch" size={15} />{/if}
+        </button>
+        <button class="sync" disabled={!!project.syncing} use:tip={h.pullHint} onclick={() => project.pull()}>
+          {#if project.syncing === "pull"}<span class="spinner"></span>{:else}<Icon name="down" size={14} />{/if}{t.pull}
+          {#if branch?.behind}<span class="num-badge">{branch.behind}</span>{/if}
+        </button>
+        <button class="sync accent" disabled={!!project.syncing || branch?.unborn} use:tip={branch?.upstream ? h.pushHint : h.publishBranchHint} onclick={() => project.push()}>
+          {#if project.syncing === "push"}<span class="spinner"></span>{:else}<Icon name="up" size={14} />{/if}{branch?.upstream ? t.push : h.publishBranch}
+          {#if branch?.ahead}<span class="num-badge solid">{branch.ahead}</span>{/if}
+        </button>
+      {:else}
+        <button class="sync accent" onclick={() => (publishOpen = true)} use:tip={h.publishRepoHint}>
+          <Icon name="upload" size={14} />{h.publishRepo}
+        </button>
+      {/if}
     </header>
+
+    {#if simple}
+      <div class="simple-tabs" role="tablist">
+        {#each items as item (item.id)}
+          <button role="tab" aria-selected={section === item.id} class:on={section === item.id} onclick={() => (section = item.id)}>
+            <Icon name={item.icon} size={14} />{item.label()}
+            {#if item.id === "changes" && pending}<span class="num-badge">{pending > 99 ? "99+" : pending}</span>{/if}
+          </button>
+        {/each}
+      </div>
+    {/if}
 
     <div class="body">
       {#key section}
@@ -110,12 +140,8 @@
             <BranchesView />
           {:else if section === "terminal"}
             <CommandLog full />
-          {:else if soon.has(section)}
-            <div class="soon">
-              <span class="soon-icon"><Icon name={rail.find((r) => r.id === section)!.icon} size={24} stroke={1.5} /></span>
-              <h2>{rail.find((r) => r.id === section)!.label()}</h2>
-              <p>{t.soonHint}</p>
-            </div>
+          {:else if hosted.has(section)}
+            <HostingView kind={section as "prs" | "issues" | "actions" | "releases"} />
           {/if}
         </div>
       {/key}
@@ -216,14 +242,50 @@
     color: var(--text);
   }
 
-  .sync:disabled {
-    opacity: 0.6;
-    cursor: help;
+  .sync:hover:not(:disabled) {
+    border-color: var(--line-focus);
+    color: var(--text);
   }
 
-  .n {
-    font-size: 0.9em;
-    color: var(--accent-text);
+  .sync:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+
+  .sync.icon-only {
+    width: 38px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .simple-tabs {
+    display: flex;
+    gap: 4px;
+    margin: 0 18px 12px;
+    padding: 3px;
+    align-self: flex-start;
+    border-radius: var(--radius-md);
+    background: var(--bg-sunken);
+    border: 1px solid var(--line);
+  }
+
+  .simple-tabs button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 30px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-muted);
+    font-weight: 500;
+  }
+
+  .simple-tabs button.on {
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.15);
   }
 
   .body {
@@ -241,37 +303,4 @@
     flex-direction: column;
   }
 
-  .soon {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    text-align: center;
-    border: 1px dashed var(--line-strong);
-    border-radius: var(--radius-lg);
-    color: var(--text-muted);
-  }
-
-  .soon-icon {
-    width: 52px;
-    height: 52px;
-    display: grid;
-    place-items: center;
-    border-radius: 14px;
-    background: var(--accent-soft);
-    color: var(--accent-text);
-  }
-
-  .soon h2 {
-    margin: 6px 0 0;
-    font-size: 1.3em;
-    color: var(--text);
-  }
-
-  .soon p {
-    max-width: 420px;
-    margin: 0;
-  }
 </style>
