@@ -1,0 +1,58 @@
+# Architecture
+
+Grafit is a [Tauri 2](https://tauri.app) app: a Rust core that runs git and talks to hosting APIs, and a Svelte 5 interface drawn by the system web view (WebView2 on Windows, WebKitGTK on Linux, WKWebView on macOS). This keeps the download small (about 8 MB) and memory low.
+
+```
+┌─────────────────────────── Svelte interface (src/) ───────────────────────────┐
+│ routes/        page and layout                                                │
+│ lib/components views, dialogs, panels                                         │
+│ lib/stores     state: project, settings, accounts, notifications, shortcuts   │
+│ lib/api.ts     typed calls into Rust ──── or lib/mock.ts in a plain browser   │
+└──────────────────────────────────┬────────────────────────────────────────────┘
+                                   │ Tauri commands (JSON)
+┌──────────────────────────── Rust core (src-tauri/src) ────────────────────────┐
+│ commands.rs    thin async wrappers, work runs off the UI thread               │
+│ git/           runner (every git call, timing, command log), status, commit,  │
+│                history, branches, ops, sync (fetch/pull/push), advanced       │
+│                (hunks, conflicts, rebase, blame, worktrees, LFS, …), remote   │
+│ accounts.rs    accounts and tokens in the OS keychain, device flow            │
+│ oauth.rs       "Sign in with GitHub" in the browser (code flow + PKCE)        │
+│ hosting.rs     GitHub, GitHub Enterprise, GitLab, Gitea APIs                  │
+│ net.rs         proxy, root certificate, offline mode                          │
+│ system.rs      editors, terminal, SSH keys, admin policy file                 │
+│ watcher.rs     file system watching, debounced refresh                        │
+└──────────────────────────────────┬────────────────────────────────────────────┘
+                                   │
+                         system git · HTTPS APIs
+```
+
+## Principles
+
+- **Real git, never a reimplementation.** Grafit runs the git you have installed, so config, hooks, credential helpers, LFS and signing behave exactly as on the command line. Every call goes through `git/runner.rs` and shows up in the command log with its timing.
+- **Secrets stay out of arguments.** Tokens reach git through `GIT_CONFIG_*` environment variables scoped to one host. See [SECURITY.md](SECURITY.md).
+- **The interface never waits on git.** Commands run on blocking worker threads; the file watcher coalesces bursts of changes into one refresh.
+- **One design system.** All colors, radii and timings are CSS variables (`lib/styles/tokens.css`). Appearance settings, Liquid Glass and high contrast only override those variables.
+- **Demo backend.** `lib/mock.ts` implements the same API with sample data. It powers `npm run dev`, the web demo on GitHub Pages, screenshots and the end-to-end tests.
+
+## Tests
+
+- `cargo test` exercises every git feature against real temporary repositories (merge conflicts, interactive rebase, hunks, worktrees, patches, push and pull between local remotes).
+- `npx playwright test` drives the interface in Chromium with the demo backend.
+- CI runs both on Windows and Linux; releases are built by `.github/workflows/release.yml`.
+
+## Enterprise configuration
+
+Administrators can place a policy file at `%ProgramData%\Grafit\policy.json` (Windows) or `/etc/grafit/policy.json` (Linux). Values in it override user settings and are shown as "Set by your organization":
+
+```json
+{
+  "offline": false,
+  "proxy": "http://proxy.company.com:3128",
+  "caFile": "C:\\certs\\company-root.pem",
+  "checkUpdates": false,
+  "defaultBranch": "main",
+  "fetchOnOpen": true,
+  "ticketUrl": "https://jira.company.com/browse/{id}",
+  "confirmDangerous": true
+}
+```
