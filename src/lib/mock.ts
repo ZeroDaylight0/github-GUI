@@ -17,7 +17,7 @@ import type {
   Status,
 } from "./api";
 
-export const DEMO_PATH = "D:\\Projects\\shop-api";
+export const DEMO_PATH = "C:\\Projects\\shop-api";
 
 let changes: FileChange[] = [
   { path: "src/server.ts", origPath: null, kind: "modified", staged: false, unstaged: true, size: 4_210 },
@@ -60,7 +60,15 @@ export const mock = {
   repoClone: async (url: string, parent: string): Promise<RepoInfo> =>
     mock.repoOpen(`${parent}\\${url.split("/").pop()?.replace(/\.git$/, "") ?? "repo"}`),
   repoStatus: async (): Promise<Status> => ({
-    branch: { head: "main", oid: "a41f9c2", upstream: "origin/main", ahead: 0, behind: 0, detached: false, unborn: false },
+    branch: {
+      head: branches.find((b) => b.current)?.name ?? "main",
+      oid: "a41f9c2",
+      upstream: "origin/feature/payments",
+      ahead: 1,
+      behind: 0,
+      detached: false,
+      unborn: false,
+    },
     files: changes,
   }),
   repoFiles: async (): Promise<string[]> => {
@@ -73,7 +81,7 @@ export const mock = {
     return plans.map((p) => ({ oid: (head++).toString(16).padStart(7, "0"), message: p.message, files: p.files.length }));
   },
   repoStashes: async (): Promise<Stash[]> => [
-    { name: "stash@{0}", message: "On feature/payments: WIP тесты платежей", time: now - 5_400 },
+    { name: "stash@{0}", message: "On feature/payments: WIP payment tests", time: now - 5_400 },
   ],
   gitCommandLog: async (): Promise<CommandEntry[]> => [
     { id: 1, at: Date.now() - 4000, dir: DEMO_PATH, command: "git status --porcelain=v2 --branch -z --untracked-files=all", millis: 21, ok: true, error: null },
@@ -131,16 +139,16 @@ const c = (oid: string, parents: string[], author: string, ago: number, subject:
   refs,
 });
 
+// A small, realistic topology: a feature branch on top of main, with one merged hotfix.
 const history: Commit[] = [
-  c("a41f9c2e", ["72c3a90e"], "dev-a", 600, "feat: оплата картой через Stripe", ["feature/payments", "origin/feature/payments"]),
-  c("9be0d17a", ["bb7d3e1a"], "dev-a", 3_600, "release: 1.4.0", ["main", "origin/main", "tag: v1.4.0"]),
-  c("72c3a90e", ["3d1e4bb0"], "dev-b", 7_200, "feat: модель Payment и миграции"),
-  c("3d1e4bb0", ["1f0ce55b"], "dev-b", 10_800, "test: сценарии возврата"),
-  c("bb7d3e1a", ["5aa21f8c", "e88a012d"], "dev-c", 14_400, "Merge pull request #41 from hotfix/cart-total"),
-  c("e88a012d", ["5aa21f8c"], "dev-c", 18_000, "fix: итог корзины без скидки", ["hotfix/cart-total"]),
-  c("1f0ce55b", ["5aa21f8c"], "dev-a", 86_400, "feat: вебхуки платежей"),
-  c("5aa21f8c", ["0c9d8e7f"], "dev-a", 172_800, "chore: обновить зависимости"),
-  c("0c9d8e7f", [], "dev-a", 259_200, "init: каркас API"),
+  c("a41f9c2e", ["72c3a90e"], "dev-a", 600, "feat: card payments via Stripe", ["feature/payments", "origin/feature/payments"]),
+  c("72c3a90e", ["9be0d17a"], "dev-b", 7_200, "feat: payment model and migrations"),
+  c("9be0d17a", ["bb7d3e1a"], "dev-a", 10_800, "release: 1.4.0", ["main", "origin/main", "tag: v1.4.0"]),
+  c("bb7d3e1a", ["1f0ce55b", "e88a012d"], "dev-c", 14_400, "Merge pull request #41 from hotfix/cart-total"),
+  c("e88a012d", ["5aa21f8c"], "dev-c", 18_000, "fix: cart total ignores discount", ["hotfix/cart-total"]),
+  c("1f0ce55b", ["5aa21f8c"], "dev-a", 86_400, "feat: payment webhooks"),
+  c("5aa21f8c", ["0c9d8e7f"], "dev-a", 172_800, "chore: update dependencies"),
+  c("0c9d8e7f", [], "dev-a", 259_200, "init: API skeleton"),
 ];
 
 let branches: Branch[] = [
