@@ -35,6 +35,19 @@ button {
   cursor: pointer;
 }
 
+/* Single-line controls centre their text with the font's own line height. The body's
+   taller line height adds leading that Chromium rounds unevenly, so labels sat 1 px high. */
+button,
+select,
+.chip,
+.num-badge,
+.avatar,
+.av,
+.kbd,
+kbd {
+  line-height: normal;
+}
+
 input,
 textarea {
   user-select: text;
