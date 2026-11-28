@@ -13,6 +13,7 @@
   import Row from "./settings/Row.svelte";
   import Switch from "./settings/Switch.svelte";
   import Segmented from "./settings/Segmented.svelte";
+  import Logo from "./Logo.svelte";
   import Slider from "./settings/Slider.svelte";
   import ColorChoice from "./settings/ColorChoice.svelte";
   import HotkeyList from "./settings/HotkeyList.svelte";
@@ -460,7 +461,7 @@
             <input class="text mono" value={settings.proxy} placeholder="http://proxy.company.com:3128" aria-label={h.proxy} disabled={settings.locked.includes("proxy")} onchange={(e) => setNet("proxy", (e.currentTarget as HTMLInputElement).value.trim())} />
           </Row>
           <Row label={h.caFile} hint={lockedNote("caFile") ?? h.caFileHint}>
-            <input class="text mono" value={settings.caFile} placeholder="C:\\certs\\company-root.pem" aria-label={h.caFile} disabled={settings.locked.includes("caFile")} onchange={(e) => setNet("caFile", (e.currentTarget as HTMLInputElement).value.trim())} />
+            <input class="text mono" value={settings.caFile} placeholder="C:\certs\company-root.pem" aria-label={h.caFile} disabled={settings.locked.includes("caFile")} onchange={(e) => setNet("caFile", (e.currentTarget as HTMLInputElement).value.trim())} />
           </Row>
           {#if netError}<div class="error-box">{netError}</div>{/if}
         {:else if section === "notifications"}
@@ -507,6 +508,13 @@
           </Row>
         {:else}
           <div class="about">
+            <div class="about-head">
+              <Logo size={44} />
+              <div>
+                <div class="about-name">Grafit</div>
+                <div class="about-version mono">{t.version} {version}</div>
+              </div>
+            </div>
             <Row label={h.checkUpdates} hint={lockedNote("checkUpdates") ?? h.checkUpdatesHint}>
               <Switch label={h.checkUpdates} checked={settings.checkUpdates} onchange={(v) => settings.update("checkUpdates", v)} />
               <button class="btn" onclick={() => checkForUpdate(true)}>{h.checkNow}</button>
@@ -514,8 +522,6 @@
             <Row label={h.diagnostics} hint={h.diagnosticsHint}>
               <button class="btn" onclick={exportDiagnostics}>{h.exportDiagnostics}</button>
             </Row>
-            <div class="about-name">Grafit</div>
-            <Row label={t.version}><span class="mono value">{version}</span></Row>
             <Row label={t.license}>
               <button class="link" onclick={() => openExternal(REPO)}>{t.source}</button>
             </Row>
@@ -889,10 +895,23 @@
     user-select: text;
   }
 
+  .about-head {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin: 4px 0 14px;
+  }
+
   .about-name {
-    font-size: 2em;
+    font-size: 1.6em;
     font-weight: 700;
     letter-spacing: -0.02em;
+    line-height: 1.15;
+  }
+
+  .about-version {
+    font-size: 12px;
+    color: var(--text-muted);
   }
 
   .link {
