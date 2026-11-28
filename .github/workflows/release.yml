@@ -1,0 +1,127 @@
+name: Release
+
+# Builds Windows (x64 and x86) and Linux (AppImage and .deb) packages for a version tag
+# and attaches them to the GitHub release with SHA-256 checksums.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to build, e.g. v0.2.0"
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+  # Optional OAuth app client ID for browser sign-in, set as a repository variable.
+  GRAFIT_GITHUB_CLIENT_ID: ${{ vars.GRAFIT_GITHUB_CLIENT_ID }}
+
+jobs:
+  windows:
+    name: Windows ${{ matrix.arch }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            target: x86_64-pc-windows-msvc
+          - arch: x86
+            target: i686-pc-windows-msvc
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: ${{ matrix.target }}
+      - run: npm ci
+      - name: Build
+        run: npx tauri build --target ${{ matrix.target }} --bundles nsis
+      - name: Collect files
+        shell: pwsh
+        run: |
+          $v = "$env:TAG"
+          $rel = "src-tauri/target/${{ matrix.target }}/release"
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item "$rel/grafit.exe" "out/grafit-$v-windows-${{ matrix.arch }}-portable.exe"
+          $setup = Get-ChildItem "$rel/bundle/nsis/*-setup.exe" | Select-Object -First 1
+          Copy-Item $setup.FullName "out/grafit-$v-windows-${{ matrix.arch }}-setup.exe"
+          Get-ChildItem out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-${{ matrix.arch }}
+          path: out/*
+
+  linux:
+    name: Linux x86_64
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - name: Build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libdbus-1-dev pkg-config
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - name: Build
+        run: npx tauri build --bundles appimage,deb
+      - name: Collect files
+        run: |
+          mkdir -p out
+          b=src-tauri/target/release/bundle
+          cp "$(ls $b/appimage/*.AppImage | head -n1)" "out/grafit-$TAG-linux-x86_64.AppImage"
+          cp "$(ls $b/deb/*.deb | head -n1)" "out/grafit-$TAG-linux-amd64.deb"
+          ls -l out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: out/*
+
+  publish:
+    name: Publish release
+    needs: [windows, linux]
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        working-directory: dist
+        run: sha256sum * > "grafit-$TAG-SHA256SUMS.txt" && cat "grafit-$TAG-SHA256SUMS.txt"
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          notes="docs/releases/$TAG.md"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          elif [ -f "$notes" ]; then
+            gh release create "$TAG" dist/* --title "Grafit $TAG" --notes-file "$notes"
+          else
+            gh release create "$TAG" dist/* --title "Grafit $TAG" --generate-notes
+          fi
