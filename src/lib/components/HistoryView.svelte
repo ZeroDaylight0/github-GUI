@@ -18,7 +18,7 @@
   let error = $state<string | null>(null);
 
   const rows = $derived(layoutGraph(commits));
-  const graphWidth = $derived(Math.min(8, Math.max(1, ...rows.map((r) => r.width))) * LANE + 8);
+  const graphWidth = $derived(Math.min(8, Math.max(1, ...rows.map((r) => r.width))) * LANE + 12);
 
   // Reload history whenever the repository or its status changes (new commits, branch switch).
   $effect(() => {
@@ -90,14 +90,15 @@
           <svg width={graphWidth} height={ROW} aria-hidden="true">
             {#each row.segments as s, i (i)}
               <path
-                d="M {s.x1 * LANE + 10} {s.y1 * ROW} C {s.x1 * LANE + 10} {(s.y1 + s.y2) / 2 * ROW}, {s.x2 * LANE + 10} {(s.y1 + s.y2) / 2 * ROW}, {s.x2 * LANE + 10} {s.y2 * ROW}"
+                d="M {s.x1 * LANE + 12} {s.y1 * ROW} L {s.x2 * LANE + 12} {s.y2 * ROW}"
                 stroke={colorOf(s.color)}
                 stroke-width="2"
+                stroke-linecap="round"
                 fill="none"
               />
             {/each}
             <circle
-              cx={row.column * LANE + 10}
+              cx={row.column * LANE + 12}
               cy={ROW / 2}
               r={row.commit.parents.length > 1 ? 4 : 4.5}
               fill={row.commit.parents.length > 1 ? "var(--bg)" : colorOf(row.color)}
