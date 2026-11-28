@@ -24,12 +24,20 @@ fn probe(path: &Path, source: &'static str) -> Option<GitBinary> {
     }
     let text = String::from_utf8_lossy(&out.stdout);
     let version = text.trim().trim_start_matches("git version ").to_string();
-    Some(GitBinary { path: path.to_path_buf(), version, source })
+    Some(GitBinary {
+        path: path.to_path_buf(),
+        version,
+        source,
+    })
 }
 
 fn bundled_candidate() -> Option<PathBuf> {
     let base = dirs::data_local_dir()?.join("Grafit").join("git");
-    let exe = if cfg!(windows) { base.join("cmd").join("git.exe") } else { base.join("bin").join("git") };
+    let exe = if cfg!(windows) {
+        base.join("cmd").join("git.exe")
+    } else {
+        base.join("bin").join("git")
+    };
     exe.exists().then_some(exe)
 }
 

@@ -1,7 +1,7 @@
 use tauri::{
+    AppHandle, Manager, Runtime,
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Manager, Runtime,
 };
 
 const TRAY_ID: &str = "grafit-tray";
@@ -24,7 +24,11 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     let menu = build_menu(app, "Show Grafit", "Quit")?;
 
     TrayIconBuilder::with_id(TRAY_ID)
-        .icon(app.default_window_icon().cloned().expect("bundle icon is configured"))
+        .icon(
+            app.default_window_icon()
+                .cloned()
+                .expect("bundle icon is configured"),
+        )
         .tooltip("Grafit")
         .menu(&menu)
         .show_menu_on_left_click(false)

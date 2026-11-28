@@ -70,7 +70,12 @@ fn tracked_change(xy: &str, path: &str, orig: Option<String>) -> FileChange {
     let y = chars.next().unwrap_or('.');
     // The index side wins for renames/additions; otherwise report what the user sees.
     let kind = kind_from_code(x)
-        .filter(|k| matches!(k, ChangeKind::Added | ChangeKind::Renamed | ChangeKind::Copied | ChangeKind::Deleted))
+        .filter(|k| {
+            matches!(
+                k,
+                ChangeKind::Added | ChangeKind::Renamed | ChangeKind::Copied | ChangeKind::Deleted
+            )
+        })
         .or_else(|| kind_from_code(y))
         .or_else(|| kind_from_code(x))
         .unwrap_or(ChangeKind::Modified);
@@ -166,11 +171,22 @@ pub fn parse(output: &str) -> Status {
 }
 
 pub fn status(repo: &Path) -> Result<Status> {
-    let out = run(repo, &["status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all"])?;
+    let out = run(
+        repo,
+        &[
+            "status",
+            "--porcelain=v2",
+            "--branch",
+            "-z",
+            "--untracked-files=all",
+        ],
+    )?;
     let mut status = parse(&out);
     for file in &mut status.files {
         if file.kind != ChangeKind::Deleted {
-            file.size = std::fs::metadata(repo.join(&file.path)).ok().map(|m| m.len());
+            file.size = std::fs::metadata(repo.join(&file.path))
+                .ok()
+                .map(|m| m.len());
         }
     }
     Ok(status)

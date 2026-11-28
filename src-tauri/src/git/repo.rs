@@ -43,8 +43,12 @@ pub fn remotes(repo: &Path) -> Result<Vec<Remote>> {
     let mut list: Vec<Remote> = Vec::new();
     for line in out.lines() {
         let mut parts = line.split_whitespace();
-        if let (Some(name), Some(url), Some("(push)")) = (parts.next(), parts.next(), parts.next()) {
-            list.push(Remote { name: name.to_string(), url: url.to_string() });
+        if let (Some(name), Some(url), Some("(push)")) = (parts.next(), parts.next(), parts.next())
+        {
+            list.push(Remote {
+                name: name.to_string(),
+                url: url.to_string(),
+            });
         }
     }
     Ok(list)
@@ -52,7 +56,10 @@ pub fn remotes(repo: &Path) -> Result<Vec<Remote>> {
 
 pub fn inspect(path: &Path) -> Result<RepoInfo> {
     if !path.is_dir() {
-        return Err(Error::Other(format!("Folder not found: {}", path.display())));
+        return Err(Error::Other(format!(
+            "Folder not found: {}",
+            path.display()
+        )));
     }
     let top = run_raw(path, &["rev-parse", "--show-toplevel"])?;
     let toplevel = top
@@ -64,7 +71,13 @@ pub fn inspect(path: &Path) -> Result<RepoInfo> {
     let parent_repo = toplevel.filter(|_| !is_repo);
     let remotes = if is_repo { remotes(path)? } else { Vec::new() };
 
-    Ok(RepoInfo { path: path.to_path_buf(), name: folder_name(path), is_repo, parent_repo, remotes })
+    Ok(RepoInfo {
+        path: path.to_path_buf(),
+        name: folder_name(path),
+        is_repo,
+        parent_repo,
+        remotes,
+    })
 }
 
 pub fn init(path: &Path, default_branch: &str) -> Result<RepoInfo> {
