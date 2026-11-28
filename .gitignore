@@ -24,3 +24,7 @@ vite.config.ts.timestamp-*
 
 # Logo sources (the app icons built from them live in src-tauri/icons)
 /branding
+
+# Test output
+/test-results
+/playwright-report

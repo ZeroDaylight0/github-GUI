@@ -73,7 +73,7 @@ export function draggable(node: HTMLElement, get: () => { payload: string[]; lab
   const down = (e: PointerEvent) => {
     if (e.button !== 0) return;
     const el = e.target as HTMLElement;
-    if (el.closest("input, button, textarea, select, [data-no-drag]")) return;
+    if (el.closest("input, textarea, select, [data-no-drag]")) return;
     start = { x: e.clientX, y: e.clientY, id: e.pointerId };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);

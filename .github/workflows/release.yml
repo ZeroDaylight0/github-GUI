@@ -1,6 +1,6 @@
 name: Release
 
-# Builds Windows (x64 and x86) and Linux (AppImage and .deb) packages for a version tag
+# Builds Windows (x64 and x86), macOS (universal) and Linux (AppImage and .deb) packages for a version tag
 # and attaches them to the GitHub release with SHA-256 checksums.
 on:
   push:
@@ -88,6 +88,13 @@ jobs:
       - run: npm ci
       - name: Build
         run: npx tauri build --bundles appimage,deb
+      - name: Software bill of materials (CycloneDX)
+        run: |
+          mkdir -p out
+          npm sbom --sbom-format cyclonedx --omit dev > "out/grafit-$TAG-sbom-npm.cdx.json"
+          cargo install cargo-cyclonedx --locked --quiet
+          (cd src-tauri && cargo cyclonedx --format json --override-filename sbom-rust)
+          cp src-tauri/sbom-rust.json "out/grafit-$TAG-sbom-rust.cdx.json"
       - name: Collect files
         run: |
           mkdir -p out
@@ -100,9 +107,39 @@ jobs:
           name: linux
           path: out/*
 
+  macos:
+    name: macOS universal
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - name: Build
+        run: npx tauri build --target universal-apple-darwin --bundles dmg
+      - name: Collect files
+        run: |
+          mkdir -p out
+          cp "$(ls src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg | head -n1)" "out/grafit-$TAG-macos-universal.dmg"
+          ls -l out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: out/*
+
   publish:
     name: Publish release
-    needs: [windows, linux]
+    needs: [windows, macos, linux]
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
