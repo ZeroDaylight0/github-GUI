@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tip } from "$lib/tooltip";
   import type { SvelteSet } from "svelte/reactivity";
   import type { ChangeKind, FileChange } from "$lib/api";
   import { i18n, fmt, formatSize, plural } from "$lib/i18n/index.svelte";
@@ -15,7 +16,13 @@
     selected,
     assigned = new Map(),
     onunassign,
+    onopen,
+    ondiscard,
   }: {
+    /** Show the diff of a pending change. */
+    onopen?: (change: FileChange) => void;
+    /** Throw away a pending change. */
+    ondiscard?: (change: FileChange) => void;
     files: FileChange[];
     selected: SvelteSet<string>;
     /** Files already placed in a queued commit, with the commit number. */
@@ -283,7 +290,11 @@
             {/if}
             <span class="file">
               <span class="file-icon" class:warn={secret}><Icon name={secret ? "warning" : "file"} /></span>
-              <span class="name" class:struck={change.kind === "deleted"} title={change.path}>{row.node.name}</span>
+              {#if unchanged || !onopen}
+                <span class="name" class:struck={change.kind === "deleted"} title={change.path}>{row.node.name}</span>
+              {:else}
+                <button class="name as-link" class:struck={change.kind === "deleted"} use:tip={i18n.t.hub.showDiff} onclick={() => onopen(change)}>{row.node.name}</button>
+              {/if}
               {#if change.origPath}
                 <span class="mono meta">← {change.origPath}</span>
               {/if}
@@ -293,7 +304,12 @@
                 <span class="badge">{fmt(t.big, { size: formatSize(change.size, i18n.locale) })}</span>
               {/if}
             </span>
-            <span class="mono meta">
+            <span class="mono meta with-act">
+              {#if !unchanged && ondiscard}
+                <button class="row-act" aria-label={i18n.t.hub.discard} use:tip={i18n.t.hub.discardHint} onclick={() => ondiscard(change)}>
+                  <Icon name="undo" size={13} />
+                </button>
+              {/if}
               {#if change.size !== null && !secret}{formatSize(change.size, i18n.locale)}{/if}
             </span>
             <span class="mono st st-{change.kind}">{statusLetter[change.kind]}</span>
@@ -307,6 +323,48 @@
 </section>
 
 <style>
+  .as-link {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .as-link:hover {
+    color: var(--accent-text);
+    text-decoration: underline;
+  }
+
+  .with-act {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  .row-act {
+    display: flex;
+    padding: 3px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--text-faint);
+    opacity: 0;
+    transition: opacity var(--dur-fast);
+  }
+
+  .row:hover .row-act {
+    opacity: 1;
+  }
+
+  .row-act:hover {
+    color: var(--danger);
+    background: var(--surface-2);
+  }
+
   .panel {
     flex: 3 1 460px;
     min-width: 0;

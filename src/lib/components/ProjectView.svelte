@@ -13,6 +13,28 @@
   import { settings } from "$lib/stores/settings.svelte";
   import { shortcuts } from "$lib/stores/shortcuts.svelte";
   import { draft } from "$lib/stores/commitDraft.svelte";
+  import { toasts } from "$lib/stores/toasts.svelte";
+  import { tip } from "$lib/tooltip";
+  import { ui } from "$lib/stores/ui.svelte";
+  import DiffDialog from "./DiffDialog.svelte";
+  import ConfirmDialog from "./ConfirmDialog.svelte";
+
+  let diffOf = $state<FileChange | null>(null);
+  let discardOf = $state<FileChange | null>(null);
+
+  function askDiscard(c: FileChange) {
+    if (settings.confirmDangerous) discardOf = c;
+    else discard(c);
+  }
+
+  async function discard(c: FileChange) {
+    diffOf = null;
+    await project.op(i18n.t.hub.discardFailed, (p) => api.filesDiscard(p, [{ path: c.path, untracked: c.kind === "untracked" }]), fmt(i18n.t.hub.discarded, { path: c.path }));
+  }
+
+  async function undoLast() {
+    await project.op(i18n.t.hub.undoFailed, (p) => api.commitUndo(p), i18n.t.hub.undone);
+  }
 
   type View = AdvancedSection;
   let view = $state<View>("changes");
@@ -82,6 +104,8 @@
       };
       panel?.reset();
       await project.refresh();
+      project.revision++;
+      if (done.length === 1) toasts.ok(notice.text, undefined, { label: i18n.t.hub.undoCommit, run: undoLast });
     } catch (e) {
       notice = { kind: "error", text: String(e) };
     } finally {
@@ -114,6 +138,15 @@
     return () => off.forEach((f) => f());
   });
 
+  $effect(() => {
+    const want = ui.requestedSection as View | null;
+    if (!want) return;
+    ui.requestedSection = null;
+    if (!repo.isRepo) return;
+    if (want !== "changes" && want !== "history" && settings.mode !== "advanced") settings.setMode("advanced");
+    view = want;
+  });
+
   async function changeFolder() {
     const path = await pickFolder();
     if (path) await project.open(path);
@@ -144,7 +177,7 @@
       {/if}
     </div>
   </div>
-  <button class="ghost" onclick={() => project.refresh()} disabled={!repo.isRepo} title={t.refresh + keyHint("refresh")}>
+  <button class="ghost" onclick={() => project.refresh()} disabled={!repo.isRepo} use:tip={i18n.t.hub.refreshHint + keyHint("refresh")}>
     <Icon name="sync" />{t.refresh}
   </button>
 {/snippet}
@@ -187,7 +220,7 @@
   <nav class="side" aria-label={t.recent}>
     <div class="side-title">{t.recent}</div>
     {#each project.recent as p (p.path)}
-      <button class="proj" class:active={p.path === repo.path} onclick={() => project.open(p.path)} title={p.path}>
+      <button class="proj" class:active={p.path === repo.path} onclick={() => project.open(p.path)} use:tip={p.path}>
         <span class="dot" class:changed={p.path === repo.path && files.length > 0}></span>
         <span class="proj-name">{p.name}</span>
         {#if p.path === repo.path && files.length > 0}
@@ -197,7 +230,7 @@
     {/each}
     <div class="grow"></div>
     <button class="proj" onclick={changeFolder}><Icon name="folder" />{t.openFolder}</button>
-    <button class="proj" onclick={() => project.close()}><Icon name="download" />{t.cloneRepo}</button>
+    <button class="proj" onclick={() => project.close()} use:tip={i18n.t.hub.homeHint}><Icon name="home" />{i18n.t.hub.home}</button>
   </nav>
 {/snippet}
 
@@ -206,11 +239,26 @@
     {#if settings.mode === "simple" && settings.showHints}{@render guideBar()}{/if}
     {@render noticeBar()}
     <div class="work">
-      <FileList files={entries} {selected} assigned={draft.assigned} onunassign={(p) => draft.removeFile(p)} />
+      <FileList files={entries} {selected} assigned={draft.assigned} onunassign={(p) => draft.removeFile(p)} onopen={(c) => (diffOf = c)} ondiscard={askDiscard} />
       <CommitPanel bind:this={panel} bind:described {files} {selected} {busy} oncommit={commit} />
     </div>
   </div>
 {/snippet}
+
+{#if diffOf}
+  <DiffDialog change={diffOf} onclose={() => (diffOf = null)} ondiscard={askDiscard} />
+{/if}
+{#if discardOf}
+  {@const c = discardOf}
+  <ConfirmDialog
+    title={i18n.t.hub.discardTitle}
+    text={fmt(c.kind === "untracked" ? i18n.t.hub.discardUntracked : i18n.t.hub.discardText, { path: c.path })}
+    confirm={i18n.t.hub.discard}
+    danger
+    onconfirm={() => discard(c)}
+    onclose={() => (discardOf = null)}
+  />
+{/if}
 
 {#if repo.isRepo}
   <AdvancedView
