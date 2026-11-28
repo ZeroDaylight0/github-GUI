@@ -1,3 +1,4 @@
+pub mod advanced;
 pub mod branches;
 pub mod cmdlog;
 pub mod commit;
