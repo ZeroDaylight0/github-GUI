@@ -78,6 +78,35 @@ a:hover {
   font-family: var(--font-mono);
 }
 
+/*
+ * Number badges (counters, queue slots, step numbers). The monospace face has
+ * symmetric digit metrics, so numbers sit on the optical centre of the pill;
+ * the proportional UI font draws digits visibly above centre.
+ */
+.num-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  flex: none;
+}
+
+.num-badge.solid {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
 /* Theme switches cross-fade instead of flashing. */
 :root.theme-transition,
 :root.theme-transition * {

@@ -443,10 +443,12 @@
     width: 18px;
     height: 18px;
     padding: 0;
-    display: grid;
-    place-items: center;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     font-size: 10.5px;
     font-weight: 700;
+    line-height: 1;
     border: 0;
     border-radius: 5px;
     background: var(--accent);
