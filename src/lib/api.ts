@@ -55,7 +55,21 @@ export interface Status {
   files: FileChange[];
 }
 
+export interface CommitPlan {
+  message: string;
+  description?: string;
+  files: string[];
+}
+
+export interface CommitResult {
+  oid: string;
+  message: string;
+  files: number;
+}
+
 export const api = {
+  repoCommit: (path: string, plans: CommitPlan[]) =>
+    invoke<CommitResult[]>("repo_commit", { path, plans }),
   gitInfo: () => invoke<GitBinary | null>("git_info"),
   repoOpen: (path: string) => invoke<RepoInfo>("repo_open", { path }),
   repoInit: (path: string, defaultBranch = "main") =>
