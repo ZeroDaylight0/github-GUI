@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use super::runner::{run, run_raw};
+use super::runner::{run, run_env, run_raw};
 use crate::error::{Error, Result};
 
 #[derive(Debug, Clone, Serialize)]
@@ -97,7 +97,13 @@ pub fn clone_dir_name(url: &str) -> Option<String> {
 }
 
 /// Clones `url` into a new folder inside `parent` and returns the new repository.
+#[cfg(test)]
 pub fn clone(url: &str, parent: &Path) -> Result<RepoInfo> {
+    clone_with(url, parent, &[])
+}
+
+/// Clone with extra environment (credentials for private repositories).
+pub fn clone_with(url: &str, parent: &Path, envs: &[(String, String)]) -> Result<RepoInfo> {
     let url = url.trim();
     if url.is_empty() || url.starts_with('-') {
         return Err(Error::Other(format!("Invalid repository URL: {url}")));
@@ -112,7 +118,7 @@ pub fn clone(url: &str, parent: &Path) -> Result<RepoInfo> {
         )));
     }
     let dest_str = dest.to_string_lossy().to_string();
-    run(parent, &["clone", "--", url, &dest_str])?;
+    run_env(parent, &["clone", "--", url, &dest_str], envs)?;
     inspect(&dest)
 }
 
