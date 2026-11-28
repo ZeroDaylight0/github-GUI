@@ -57,7 +57,7 @@ jobs:
           $cpu = (Get-CimInstance Win32_Processor | Select-Object -First 1).Name
           $ram = [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB)
           $md = @("### Idle at the start screen ($os, $cpu, $ram GB RAM)", "",
-            "| App | RAM (working set) | Private memory | CPU (avg, 1 core = 100%) | Processes | Window shown after |",
+            "| App | RAM (working set) | Private memory | CPU (avg, 1 core = 100%) | Processes | Window created after |",
             "| --- | ---: | ---: | ---: | ---: | ---: |")
           foreach ($a in $all) {
             $w = if ($a.windowSeconds) { "$($a.windowSeconds) s" } else { "n/a" }

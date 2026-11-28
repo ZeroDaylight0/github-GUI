@@ -10,7 +10,7 @@
     - private bytes (memory committed only to the app), summed, average
     - CPU, percent of one core, averaged over the sampling window
     - processes in the tree
-    - start time: seconds until the app shows a window
+    - start time: seconds until the app has created its main window
   The median of the runs is written as JSON to stdout.
 #>
 param(

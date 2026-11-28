@@ -51,7 +51,15 @@ The portable `.exe` runs without installation. Windows needs the WebView2 runtim
 ## Performance
 
 <!-- bench:start -->
-Measured on a GitHub-hosted Windows runner, all three apps on the same machine, one after another. Results are coming with the first benchmark run.
+Idle at the start screen, measured on 28 November 2026 on a GitHub-hosted runner (Windows Server 2022, AMD EPYC, 16 GB RAM). All three apps ran on the same machine, one after another, three runs each, median shown. [Workflow run and raw data](https://github.com/ZeroDaylight0/github-GUI/actions/runs/46124008085).
+
+| App | Private memory | RAM (working set) | CPU at idle | Processes | Window created after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| **Grafit 0.2.0** | **100 MB** | **293 MB** | 0% | 7 | **0.25 s** |
+| GitHub Desktop 3.7.1 | 192 MB | 307 MB | 0% | 4 | 0.53 s |
+| GitKraken 12.7.0 | 1018 MB | 1300 MB | 1% | 9 | 1.02 s |
+
+Private memory is what each app uses for itself. The working set also counts shared system libraries, which is why it is higher for every app, and for Grafit it includes the WebView2 runtime that Windows shares between apps. CPU is the average share of one core; all three apps are essentially idle at their start screen. Grafit's portable executable is 7.7 MB.
 <!-- bench:end -->
 
 How it is measured: [`bench/measure.ps1`](bench/measure.ps1) starts each app fresh, waits 25 seconds, then samples it once a second for 30 seconds. Memory is summed over the whole process tree (WebView2 or Electron helpers included). CPU is the average share of one core over the sampling window. Each app runs three times and the median is reported. Anyone can repeat it with the [Benchmark workflow](.github/workflows/bench.yml).
