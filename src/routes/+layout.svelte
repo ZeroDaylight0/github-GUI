@@ -16,6 +16,9 @@
   import { i18n } from "$lib/i18n/index.svelte";
 
   let { children } = $props();
+  const hasArt = $derived(
+    !!settings.appearance.backgroundImage || !!settings.appearance.backgroundPreset || settings.appearance.glass,
+  );
 
   // Keep the tray menu in the same language as the window.
   $effect(() => {
@@ -51,10 +54,12 @@
 
 <svelte:window onkeydown={(e) => shortcuts.handle(e)} />
 
-<div class="app" class:has-image={!!settings.appearance.backgroundImage}>
-  {#if settings.appearance.backgroundImage}
-    <div class="bg-image" aria-hidden="true"></div>
-  {/if}
+{#snippet art()}
+  <div class="bg-image" aria-hidden="true"></div>
+  <div class="bg-scrim" aria-hidden="true"></div>
+{/snippet}
+<div class="app" class:has-image={hasArt}>
+  {#if hasArt}{@render art()}{/if}
   <TitleBar />
   <div class="content">
     {@render children()}
@@ -80,14 +85,27 @@
     position: absolute;
     inset: calc(var(--bg-image-blur, 0px) * -2);
     z-index: -1;
-    background: var(--bg-image) center / cover no-repeat;
+    background: var(--bg-image);
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
     opacity: var(--bg-image-opacity, 0.35);
     filter: blur(var(--bg-image-blur, 0px));
     pointer-events: none;
   }
 
+  .bg-scrim {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--bg);
+    opacity: var(--bg-scrim, 0.35);
+    pointer-events: none;
+  }
+
   .app.has-image {
     overflow: hidden;
+    background: var(--bg);
   }
 
   .content {

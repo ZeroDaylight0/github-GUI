@@ -245,6 +245,7 @@
     grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
     gap: 12px;
     align-content: start;
+    align-items: start;
   }
 
   .card {

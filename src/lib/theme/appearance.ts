@@ -1,4 +1,5 @@
-import { mix, readableOn, rgba } from "./color";
+import { mix, readableOn } from "./color";
+import { presetCss } from "./backgrounds";
 
 export type Motion = "full" | "reduced" | "off";
 export type Density = "comfortable" | "compact";
@@ -11,6 +12,12 @@ export interface Appearance {
   danger: string | null;
   background: string | null;
   backgroundImage: string | null;
+  /** Built-in background (see backgrounds.ts); used when no own picture is set. */
+  backgroundPreset: string | null;
+  /** Liquid Glass: frosted, translucent panels with soft highlights. */
+  glass: boolean;
+  /** Tint over the background that keeps text readable, 0..0.85. */
+  scrim: number;
   /** How strongly the image shows through, 0..1. */
   imageOpacity: number;
   imageBlur: number;
@@ -30,7 +37,10 @@ export const defaultAppearance: Appearance = {
   danger: null,
   background: null,
   backgroundImage: null,
-  imageOpacity: 0.35,
+  backgroundPreset: null,
+  glass: false,
+  scrim: 0.35,
+  imageOpacity: 1,
   imageBlur: 0,
   panelOpacity: 0.86,
   radius: 1,
@@ -92,6 +102,8 @@ const OVERRIDES = [
   "--bg-image",
   "--bg-image-opacity",
   "--bg-image-blur",
+  "--bg-scrim",
+  "--glass-blur",
   "--ui-zoom",
 ];
 
@@ -140,17 +152,23 @@ export function applyAppearance(a: Appearance, theme: "dark" | "light") {
     s.setProperty("--danger-soft", mix(bg, a.danger, dark ? 0.12 : 0.1));
   }
 
-  if (a.backgroundImage) {
-    // Panels become translucent so the picture shows through.
-    const alpha = a.panelOpacity;
-    for (const name of ["--surface", "--surface-2", "--bg-sunken"]) {
+  const art = a.backgroundImage ? `url("${a.backgroundImage}")` : presetCss(a.backgroundPreset, theme);
+  if (art || a.glass) {
+    // Panels become translucent so the background shows through. Liquid Glass goes further
+    // and lets every panel blur what is behind it; without a background it uses the theme art.
+    const alpha = a.glass ? Math.min(a.panelOpacity, dark ? 0.55 : 0.6) : a.panelOpacity;
+    for (const name of ["--surface", "--surface-2", "--bg-sunken", "--surface-hover"]) {
       const value = s.getPropertyValue(name) || token(name);
-      if (value.startsWith("#")) s.setProperty(name, rgba(value, alpha));
+      s.setProperty(name, `color-mix(in srgb, ${value} ${Math.round(alpha * 100)}%, transparent)`);
     }
-    s.setProperty("--bg-image", `url("${a.backgroundImage}")`);
+    s.setProperty("--bg-image", art ?? presetCss("aurora", theme)!);
     s.setProperty("--bg-image-opacity", String(a.imageOpacity));
     s.setProperty("--bg-image-blur", `${a.imageBlur}px`);
+    s.setProperty("--bg-scrim", String(a.scrim));
+    s.setProperty("--glass-blur", a.glass ? "22px" : "0px");
   }
+  root.classList.toggle("glass", a.glass);
+  root.classList.toggle("has-art", !!art || a.glass);
 
   if (a.font === "system") s.setProperty("--font-sans", 'system-ui, "Segoe UI", "Ubuntu", sans-serif');
   if (a.mono === "system") s.setProperty("--font-mono", 'ui-monospace, "Cascadia Code", "Consolas", monospace');

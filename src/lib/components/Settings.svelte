@@ -8,6 +8,7 @@
   import { ui } from "$lib/stores/ui.svelte";
   import { project } from "$lib/stores/project.svelte";
   import { accentPresets, backgroundPresets } from "$lib/theme/appearance";
+  import { backgroundPresets as backgroundPresetsArt } from "$lib/theme/backgrounds";
   import Icon, { type IconName } from "./Icon.svelte";
   import Row from "./settings/Row.svelte";
   import Switch from "./settings/Switch.svelte";
@@ -85,13 +86,13 @@
       const img = new Image();
       img.src = url;
       await img.decode();
-      const max = 2560;
+      const max = Math.min(2560, Math.max(window.screen.width, window.screen.height) * (window.devicePixelRatio || 1));
       const k = Math.min(1, max / Math.max(img.width, img.height));
       const canvas = document.createElement("canvas");
       canvas.width = Math.round(img.width * k);
       canvas.height = Math.round(img.height * k);
       canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
-      settings.setAppearance({ backgroundImage: canvas.toDataURL("image/jpeg", 0.85) });
+      settings.setAppearance({ backgroundImage: canvas.toDataURL("image/webp", 0.82), backgroundPreset: null, imageOpacity: 1 });
     } finally {
       URL.revokeObjectURL(url);
     }
@@ -233,13 +234,33 @@
             />
           </Row>
 
+          <h2>{h.looks}</h2>
+          <div class="glass-card" class:on={a.glass}>
+            <div class="gc-text">
+              <div class="gc-title">Liquid Glass</div>
+              <div class="gc-hint">{h.glassHint}</div>
+            </div>
+            <Switch label="Liquid Glass" checked={a.glass} onchange={(v) => settings.setAppearance({ glass: v, backgroundPreset: v && !a.backgroundPreset && !a.backgroundImage ? "aurora" : a.backgroundPreset })} />
+          </div>
+
           <h2>{t.image}</h2>
-          <Row label={t.image} hint={t.imageHint}>
-            {#if a.backgroundImage}
-              <img class="thumb" src={a.backgroundImage} alt="" />
-              <button class="btn" onclick={() => settings.setAppearance({ backgroundImage: null })}>{t.removeImage}</button>
-            {/if}
-            <button class="btn" onclick={() => imageInput?.click()}>{t.chooseImage}</button>
+          <div class="bg-grid">
+            <button class="bg-tile none" class:active={!a.backgroundPreset && !a.backgroundImage} onclick={() => settings.setAppearance({ backgroundPreset: null, backgroundImage: null })}>
+              <span class="bg-name">{h.bgNone}</span>
+            </button>
+            {#each backgroundPresetsArt as b (b.id)}
+              <button
+                class="bg-tile"
+                class:active={!a.backgroundImage && a.backgroundPreset === b.id}
+                style:background={b[settings.resolvedTheme]}
+                onclick={() => settings.setAppearance({ backgroundPreset: b.id, backgroundImage: null })}
+              >
+                <span class="bg-name">{b.name}</span>
+              </button>
+            {/each}
+            <button class="bg-tile own" class:active={!!a.backgroundImage} style:background-image={a.backgroundImage ? `url("${a.backgroundImage}")` : undefined} onclick={() => imageInput?.click()}>
+              <span class="bg-name">{a.backgroundImage ? h.bgOwnChange : h.bgOwn}</span>
+            </button>
             <input
               bind:this={imageInput}
               type="file"
@@ -248,18 +269,19 @@
               onchange={(e) => {
                 const f = (e.currentTarget as HTMLInputElement).files?.[0];
                 if (f) pickImage(f);
+                (e.currentTarget as HTMLInputElement).value = "";
               }}
             />
-          </Row>
-          {#if a.backgroundImage}
-            <Row label={t.imageOpacity}>
-              <Slider label={t.imageOpacity} value={a.imageOpacity} min={0.05} max={1} step={0.05} format={pct} onchange={(v) => settings.setAppearance({ imageOpacity: v })} />
+          </div>
+          {#if a.backgroundImage || a.backgroundPreset || a.glass}
+            <Row label={h.readability} hint={h.readabilityHint}>
+              <Slider label={h.readability} value={a.scrim} min={0} max={0.85} step={0.05} format={pct} onchange={(v) => settings.setAppearance({ scrim: v })} />
             </Row>
             <Row label={t.imageBlur}>
-              <Slider label={t.imageBlur} value={a.imageBlur} min={0} max={30} format={(v) => `${v} px`} onchange={(v) => settings.setAppearance({ imageBlur: v })} />
+              <Slider label={t.imageBlur} value={a.imageBlur} min={0} max={40} format={(v) => `${v} px`} onchange={(v) => settings.setAppearance({ imageBlur: v })} />
             </Row>
-            <Row label={t.panelOpacity}>
-              <Slider label={t.panelOpacity} value={a.panelOpacity} min={0.4} max={1} step={0.02} format={pct} onchange={(v) => settings.setAppearance({ panelOpacity: v })} />
+            <Row label={t.panelOpacity} hint={h.panelOpacityHint}>
+              <Slider label={t.panelOpacity} value={a.panelOpacity} min={0.3} max={1} step={0.02} format={pct} onchange={(v) => settings.setAppearance({ panelOpacity: v })} />
             </Row>
           {/if}
 
@@ -460,6 +482,94 @@
 </div>
 
 <style>
+  .glass-card {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 16px 18px;
+    margin-bottom: 8px;
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--line-strong);
+    background:
+      radial-gradient(circle at 15% 20%, color-mix(in srgb, var(--accent) 35%, transparent), transparent 55%),
+      radial-gradient(circle at 85% 90%, color-mix(in srgb, #22d3ee 25%, transparent), transparent 55%),
+      var(--surface);
+  }
+
+  .glass-card.on {
+    border-color: var(--accent);
+  }
+
+  .gc-text {
+    flex: 1;
+  }
+
+  .gc-title {
+    font-size: 15px;
+    font-weight: 700;
+  }
+
+  .gc-hint {
+    margin-top: 2px;
+    color: var(--text-muted);
+    font-size: 12.5px;
+  }
+
+  .bg-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+
+  .bg-tile {
+    position: relative;
+    height: 74px;
+    border: 2px solid transparent;
+    border-radius: var(--radius-md);
+    background-color: var(--surface-2);
+    background-size: cover;
+    background-position: center;
+    overflow: hidden;
+    transition:
+      border-color var(--dur-fast),
+      transform var(--dur-fast);
+  }
+
+  .bg-tile:hover {
+    transform: translateY(-1px);
+  }
+
+  .bg-tile.active {
+    border-color: var(--accent);
+  }
+
+  .bg-tile.none {
+    background: repeating-linear-gradient(45deg, var(--surface-2) 0 8px, var(--surface) 8px 16px);
+  }
+
+  .bg-tile.own {
+    border-style: dashed;
+    border-color: var(--line-strong);
+  }
+
+  .bg-tile.own.active {
+    border-style: solid;
+    border-color: var(--accent);
+  }
+
+  .bg-name {
+    position: absolute;
+    left: 6px;
+    bottom: 6px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgb(0 0 0 / 0.45);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 600;
+  }
+
   .acc-wrap {
     max-width: 560px;
     margin: 6px 0 18px;
@@ -614,13 +724,6 @@
     border-radius: var(--radius-sm);
   }
 
-  .thumb {
-    width: 64px;
-    height: 40px;
-    object-fit: cover;
-    border-radius: 6px;
-    border: 1px solid var(--line-strong);
-  }
 
   .btn {
     padding: 7px 14px;
