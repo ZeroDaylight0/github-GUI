@@ -1,0 +1,499 @@
+<script lang="ts">
+  import type { SvelteSet } from "svelte/reactivity";
+  import type { ChangeKind, FileChange } from "$lib/api";
+  import { i18n, fmt, formatSize } from "$lib/i18n/index.svelte";
+  import { buildTree, flatten, type Row } from "$lib/git/tree";
+  import { looksSecret, needsLfs } from "$lib/git/checks";
+  import Icon from "./Icon.svelte";
+
+  type Filter = "changed" | "added" | "deleted" | "conflicts" | "all";
+  type Sort = "path" | "name" | "status" | "size";
+
+  let { files, selected }: { files: FileChange[]; selected: SvelteSet<string> } = $props();
+
+  const t = $derived(i18n.t.files);
+
+  let query = $state("");
+  let filter = $state<Filter>("all");
+  let sort = $state<Sort>("path");
+  let collapsed = $state(new Set<string>());
+
+  const isNew = (k: ChangeKind) => k === "added" || k === "untracked";
+
+  const counts = $derived({
+    all: files.length,
+    changed: files.filter((f) => f.kind === "modified" || f.kind === "renamed" || f.kind === "typechanged").length,
+    added: files.filter((f) => isNew(f.kind)).length,
+    deleted: files.filter((f) => f.kind === "deleted").length,
+    conflicts: files.filter((f) => f.kind === "conflicted").length,
+  });
+
+  const visible = $derived.by(() => {
+    const q = query.trim().toLowerCase();
+    return files.filter((f) => {
+      if (q && !f.path.toLowerCase().includes(q)) return false;
+      switch (filter) {
+        case "changed":
+          return f.kind === "modified" || f.kind === "renamed" || f.kind === "typechanged";
+        case "added":
+          return isNew(f.kind);
+        case "deleted":
+          return f.kind === "deleted";
+        case "conflicts":
+          return f.kind === "conflicted";
+        default:
+          return true;
+      }
+    });
+  });
+
+  const kindOrder: Record<ChangeKind, number> = {
+    conflicted: 0,
+    modified: 1,
+    renamed: 2,
+    typechanged: 3,
+    added: 4,
+    untracked: 5,
+    copied: 6,
+    deleted: 7,
+  };
+
+  // A tree reads best for browsing; any other sort or a search switches to a flat list.
+  const asTree = $derived(sort === "path" && !query.trim());
+
+  const rows: Row[] = $derived.by(() => {
+    if (asTree) return flatten(buildTree(visible), collapsed);
+    const list = [...visible];
+    const name = (p: string) => p.slice(p.lastIndexOf("/") + 1);
+    if (sort === "name") list.sort((a, b) => name(a.path).localeCompare(name(b.path)));
+    else if (sort === "status") list.sort((a, b) => kindOrder[a.kind] - kindOrder[b.kind]);
+    else if (sort === "size") list.sort((a, b) => (b.size ?? 0) - (a.size ?? 0));
+    else list.sort((a, b) => a.path.localeCompare(b.path));
+    return list.map((change) => ({ node: { type: "file", name: change.path, path: change.path, change }, depth: 0 }));
+  });
+
+  const selectedVisible = $derived(visible.filter((f) => selected.has(f.path)).length);
+  const allChecked = $derived(visible.length > 0 && selectedVisible === visible.length);
+  const someChecked = $derived(selectedVisible > 0 && !allChecked);
+
+  function toggleAll() {
+    if (allChecked) visible.forEach((f) => selected.delete(f.path));
+    else visible.forEach((f) => !looksSecret(f.path) && selected.add(f.path));
+  }
+
+  function toggleFolder(folderFiles: FileChange[]) {
+    const all = folderFiles.every((f) => selected.has(f.path));
+    folderFiles.forEach((f) => (all ? selected.delete(f.path) : selected.add(f.path)));
+  }
+
+  function toggleCollapse(path: string) {
+    const next = new Set(collapsed);
+    if (next.has(path)) next.delete(path);
+    else next.add(path);
+    collapsed = next;
+  }
+
+  function toggleFile(path: string) {
+    if (selected.has(path)) selected.delete(path);
+    else selected.add(path);
+  }
+
+  const statusLetter: Record<ChangeKind, string> = {
+    added: "A",
+    untracked: "A",
+    modified: "M",
+    deleted: "D",
+    renamed: "R",
+    copied: "C",
+    conflicted: "!",
+    typechanged: "T",
+  };
+
+  const filters: { id: Filter; label: () => string }[] = [
+    { id: "all", label: () => t.all },
+    { id: "changed", label: () => t.changed },
+    { id: "added", label: () => t.added },
+    { id: "deleted", label: () => t.deleted },
+    { id: "conflicts", label: () => t.conflicts },
+  ];
+</script>
+
+<section class="panel" aria-label={t.title}>
+  <div class="toolbar">
+    <label class="search">
+      <Icon name="search" />
+      <span class="sr-only">{t.search}</span>
+      <input placeholder={t.search} bind:value={query} />
+    </label>
+    {#each filters as f (f.id)}
+      {#if f.id === "all" || counts[f.id] > 0}
+        <button class="chip" class:active={filter === f.id} onclick={() => (filter = f.id)}>
+          {f.label()} <span class="mono count">{counts[f.id]}</span>
+        </button>
+      {/if}
+    {/each}
+    <label class="sort">
+      <span class="sr-only">{t.sortBy}</span>
+      <select bind:value={sort}>
+        <option value="path">{t.sortPath}</option>
+        <option value="name">{t.sortName}</option>
+        <option value="status">{t.sortStatus}</option>
+        <option value="size">{t.sortSize}</option>
+      </select>
+    </label>
+  </div>
+
+  {#if files.length === 0}
+    <div class="empty">
+      <span class="empty-icon"><Icon name="check" size={20} /></span>
+      {t.clean}
+    </div>
+  {:else}
+    <div class="summary">
+      <input
+        type="checkbox"
+        checked={allChecked}
+        indeterminate={someChecked}
+        onchange={toggleAll}
+        aria-label={t.selectAll}
+      />
+      <span>{fmt(t.selected, { n: selected.size, total: files.length })}</span>
+      <span class="grow"></span>
+      <span>{t.pickHint}</span>
+    </div>
+
+    <div class="rows">
+      {#each rows as row (row.node.path + row.node.type)}
+        {#if row.node.type === "folder"}
+          {@const folder = row.node}
+          {@const n = folder.files.filter((f) => selected.has(f.path)).length}
+          <div class="row" style:padding-left="{12 + row.depth * 22}px">
+            <input
+              type="checkbox"
+              checked={n === folder.files.length}
+              indeterminate={n > 0 && n < folder.files.length}
+              onchange={() => toggleFolder(folder.files)}
+              aria-label={folder.name}
+            />
+            <button class="folder" onclick={() => toggleCollapse(folder.path)} aria-expanded={!collapsed.has(folder.path)}>
+              <span class="chev" class:closed={collapsed.has(folder.path)}><Icon name="chevronDown" size={13} /></span>
+              <span class="folder-icon"><Icon name="folder" /></span>
+              <span class="name strong">{folder.name}</span>
+            </button>
+            <span class="mono meta">{fmt(t.files, { n: folder.files.length })}</span>
+            <span></span>
+          </div>
+        {:else}
+          {@const change = row.node.change}
+          {@const secret = looksSecret(change.path)}
+          {@const big = needsLfs(change.size)}
+          <div class="row" class:danger={secret} style:padding-left="{12 + row.depth * 22}px">
+            <input
+              type="checkbox"
+              checked={selected.has(change.path)}
+              onchange={() => toggleFile(change.path)}
+              aria-label={change.path}
+            />
+            <span class="file">
+              <span class="file-icon" class:warn={secret}><Icon name={secret ? "warning" : "file"} /></span>
+              <span class="name" class:struck={change.kind === "deleted"} title={change.path}>{row.node.name}</span>
+              {#if change.origPath}
+                <span class="mono meta">← {change.origPath}</span>
+              {/if}
+              {#if secret}
+                <span class="note danger-note">{t.secret}</span>
+              {:else if big && change.size !== null}
+                <span class="badge">{fmt(t.big, { size: formatSize(change.size, i18n.locale) })}</span>
+              {/if}
+            </span>
+            <span class="mono meta">
+              {#if change.size !== null && !secret}{formatSize(change.size, i18n.locale)}{/if}
+            </span>
+            <span class="mono st st-{change.kind}">{statusLetter[change.kind]}</span>
+          </div>
+        {/if}
+      {:else}
+        <div class="empty small">{t.nothingFound}</div>
+      {/each}
+    </div>
+  {/if}
+</section>
+
+<style>
+  .panel {
+    flex: 3 1 460px;
+    min-width: 0;
+    min-height: 0;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 12px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .search {
+    flex: 1 1 200px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 34px;
+    padding: 0 10px;
+    background: var(--bg-sunken);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    color: var(--text-faint);
+    transition: border-color var(--dur-fast);
+  }
+
+  .search:focus-within {
+    border-color: var(--accent);
+  }
+
+  .search input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--text);
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    font-size: 12px;
+    color: var(--text-muted);
+    background: transparent;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-pill);
+    transition:
+      color var(--dur-fast),
+      border-color var(--dur-fast),
+      background-color var(--dur-fast);
+  }
+
+  .chip:hover {
+    color: var(--text);
+    border-color: var(--line-focus);
+  }
+
+  .chip.active {
+    background: var(--accent-soft);
+    border-color: var(--accent-soft-line);
+    color: var(--text);
+  }
+
+  .count {
+    font-size: 11px;
+    color: var(--text-faint);
+  }
+
+  .chip.active .count {
+    color: var(--accent-text);
+  }
+
+  .sort select {
+    height: 30px;
+    padding: 0 8px;
+    font-size: 12px;
+    color: var(--text-2);
+    background: var(--surface);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-pill);
+  }
+
+  .summary {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px 6px;
+    font-size: 12px;
+    color: var(--text-faint);
+  }
+
+  .grow {
+    flex: 1;
+  }
+
+  .rows {
+    flex: 1;
+    overflow: auto;
+    padding: 2px 6px 10px;
+  }
+
+  .row {
+    display: grid;
+    grid-template-columns: 18px minmax(0, 1fr) auto 18px;
+    align-items: center;
+    gap: 8px;
+    height: 32px;
+    padding-right: 12px;
+    border-radius: 6px;
+    color: var(--text-2);
+  }
+
+  .row:hover {
+    background: var(--surface-2);
+  }
+
+  .row.danger {
+    background: var(--danger-soft);
+  }
+
+  input[type="checkbox"] {
+    accent-color: var(--accent);
+    width: 15px;
+    height: 15px;
+    margin: 0;
+  }
+
+  .folder {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+  }
+
+  .chev {
+    display: flex;
+    color: var(--text-faint);
+    transition: transform var(--dur-med) var(--ease-out);
+  }
+
+  .chev.closed {
+    transform: rotate(-90deg);
+  }
+
+  .folder-icon {
+    display: flex;
+    color: var(--accent-text);
+  }
+
+  .file {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .file-icon {
+    display: flex;
+    color: var(--text-faint);
+  }
+
+  .file-icon.warn {
+    color: var(--danger);
+  }
+
+  .name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .strong {
+    font-weight: 600;
+  }
+
+  .struck {
+    color: var(--text-muted);
+    text-decoration: line-through;
+  }
+
+  .meta {
+    font-size: 11px;
+    color: var(--text-faint);
+    white-space: nowrap;
+  }
+
+  .note {
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  .danger-note {
+    color: var(--danger-text);
+  }
+
+  .badge {
+    font-size: 11px;
+    padding: 1px 7px;
+    border-radius: var(--radius-xs);
+    color: var(--text);
+    background: var(--accent-soft);
+    white-space: nowrap;
+  }
+
+  .st {
+    font-size: 11px;
+    font-weight: 500;
+    text-align: center;
+  }
+
+  .st-added,
+  .st-untracked,
+  .st-copied {
+    color: var(--success);
+  }
+
+  .st-modified,
+  .st-renamed,
+  .st-typechanged {
+    color: var(--warning);
+  }
+
+  .st-deleted,
+  .st-conflicted {
+    color: var(--danger);
+  }
+
+  .empty {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 40px 16px;
+    color: var(--text-muted);
+  }
+
+  .empty.small {
+    padding: 24px;
+  }
+
+  .empty-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    color: var(--success);
+    background: var(--success-soft);
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+</style>
