@@ -228,7 +228,7 @@
       onclick={submit}
     >
       <Icon name="check" />
-      {split ? fmt(t.commitN, { n: draft.queue.length }) : t.commitOnly}
+      {split ? plural(t.commitN, draft.queue.length, i18n.locale) : t.commitOnly}
     </button>
   </div>
 </section>

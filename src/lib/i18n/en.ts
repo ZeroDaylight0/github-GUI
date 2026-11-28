@@ -111,7 +111,7 @@ export const en: Dictionary = {
     commitAndPush: "Commit and push",
     pushN: "Push {n} commits",
     commitOnly: "Commit",
-    commitN: "Make {n} commits",
+    commitN: "Make {n} commit|Make {n} commits",
     splitLead: "Tick files on the left, write a message and press “Add commit”. Repeat for the next files, then make all the commits at once.",
     addCommit: "Add commit · {files}",
     addCommitEmpty: "Tick files on the left",
