@@ -1,5 +1,14 @@
 <script lang="ts">
   import { tip } from "$lib/tooltip";
+  import { draggable } from "$lib/dnd.svelte";
+  import { draft } from "$lib/stores/commitDraft.svelte";
+
+  /** Dragging a ticked file takes all ticked files along. */
+  function dragData(path: string) {
+    if (draft.mode !== "split") return null;
+    const many = selected.has(path) ? [...selected].filter((p) => !assigned.has(p)) : [path];
+    return { payload: many.length ? many : [path], label: path.split("/").pop() ?? path };
+  }
   import type { SvelteSet } from "svelte/reactivity";
   import type { ChangeKind, FileChange } from "$lib/api";
   import { i18n, fmt, formatSize, plural } from "$lib/i18n/index.svelte";
@@ -267,7 +276,9 @@
             class="row"
             class:danger={secret && !unchanged}
             class:dim={unchanged}
+            class:grab={!unchanged && draft.mode === "split"}
             style:padding-left="{12 + row.depth * 22}px"
+            use:draggable={() => (unchanged ? null : dragData(change.path))}
           >
             {#if unchanged}
               <span class="no-check"></span>
@@ -323,6 +334,10 @@
 </section>
 
 <style>
+  .row.grab {
+    cursor: grab;
+  }
+
   .as-link {
     padding: 0;
     border: 0;

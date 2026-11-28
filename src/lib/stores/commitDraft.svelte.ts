@@ -44,6 +44,14 @@ class CommitDraft {
     this.queue = [...this.queue, { id: this.#nextId++, message: message.trim(), description: description.trim(), files: fresh }];
   }
 
+  /** Puts files into an existing queued commit, taking them out of any other one. */
+  assignTo(id: number, files: string[]) {
+    const set = new Set(files);
+    this.queue = this.queue
+      .map((c) => (c.id === id ? { ...c, files: [...c.files.filter((f) => !set.has(f)), ...files] } : { ...c, files: c.files.filter((f) => !set.has(f)) }))
+      .filter((c) => c.files.length > 0);
+  }
+
   update(id: number, patch: Partial<Pick<QueuedCommit, "message" | "description">>) {
     this.queue = this.queue.map((c) => (c.id === id ? { ...c, ...patch } : c));
   }

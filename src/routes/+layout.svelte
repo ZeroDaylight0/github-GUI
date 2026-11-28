@@ -4,6 +4,7 @@
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import TitleBar from "$lib/components/TitleBar.svelte";
   import Toasts from "$lib/components/Toasts.svelte";
+  import DragGhost from "$lib/components/DragGhost.svelte";
   import AccountDialog from "$lib/components/AccountDialog.svelte";
   import CommandPalette from "$lib/components/CommandPalette.svelte";
   import { accounts } from "$lib/stores/accounts.svelte";
@@ -60,6 +61,7 @@
   </div>
 </div>
 <Toasts />
+<DragGhost />
 {#if accounts.dialogOpen}<AccountDialog />{/if}
 {#if ui.paletteOpen}<CommandPalette />{/if}
 
