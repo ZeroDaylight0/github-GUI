@@ -4,7 +4,7 @@ import { isTauri } from "$lib/api";
 import { DEMO_PATH } from "$lib/mock";
 
 export async function pickFolder(title?: string): Promise<string | null> {
-  if (!isTauri) return import.meta.env.DEV ? DEMO_PATH : null;
+  if (!isTauri) return DEMO_PATH;
   const picked = await open({ directory: true, multiple: false, title });
   return typeof picked === "string" ? picked : null;
 }
@@ -26,4 +26,15 @@ export async function onFolderDrop(
     else if (p.type === "over") handler("over", []);
     else handler("leave", []);
   });
+}
+
+/** Opens a web page in the user's browser. */
+export async function openExternal(url: string) {
+  if (!/^https?:\/\//.test(url)) return;
+  if (!isTauri) {
+    window.open(url, "_blank", "noopener");
+    return;
+  }
+  const { openUrl } = await import("@tauri-apps/plugin-opener");
+  await openUrl(url);
 }

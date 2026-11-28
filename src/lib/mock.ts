@@ -3,6 +3,22 @@
  * It lets the interface be developed, tested and screenshotted without a real repository.
  */
 import type {
+  Account,
+  DeviceCode,
+  DevicePoll,
+  HostedRepo,
+  Issue,
+  NewPull,
+  NewRepo,
+  PullMode,
+  PullRequest,
+  Release,
+  RemoteRepoSummary,
+  ResetMode,
+  StashAction,
+  SyncResult,
+  Tag,
+  WorkflowRun,
   CommandEntry,
   Stash,
   Branch,
@@ -47,6 +63,19 @@ const tracked = [
 
 let head = 42;
 
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const iso = (agoSeconds: number) => new Date(Date.now() - agoSeconds * 1000).toISOString();
+const unix = () => Math.floor(Date.now() / 1000);
+
+let accounts: Account[] = [
+  { id: "demo-1", provider: "github", host: "github.com", login: "acme-dev", name: "Acme Developer", isDefault: true },
+];
+let stashes: Stash[] | null = null;
+let tags: Tag[] = [{ name: "v1.4.0", oid: "9be0d17", message: "Release 1.4.0", time: unix() - 10_800 }];
+let devicePolls = 0;
+let ahead = 1;
+let behind = 2;
+
 export const mock = {
   gitInfo: async (): Promise<GitBinary> => ({ path: "C:\\Program Files\\Git\\cmd\\git.exe", version: "2.47.1", source: "system" }),
   repoOpen: async (path: string): Promise<RepoInfo> => ({
@@ -64,8 +93,8 @@ export const mock = {
       head: branches.find((b) => b.current)?.name ?? "main",
       oid: "a41f9c2",
       upstream: "origin/feature/payments",
-      ahead: 1,
-      behind: 0,
+      ahead,
+      behind,
       detached: false,
       unborn: false,
     },
@@ -80,9 +109,8 @@ export const mock = {
     changes = changes.filter((c) => !done.has(c.path));
     return plans.map((p) => ({ oid: (head++).toString(16).padStart(7, "0"), message: p.message, files: p.files.length }));
   },
-  repoStashes: async (): Promise<Stash[]> => [
-    { name: "stash@{0}", message: "On feature/payments: WIP payment tests", time: now - 5_400 },
-  ],
+  repoStashes: async (): Promise<Stash[]> =>
+    (stashes ??= [{ name: "stash@{0}", message: "On feature/payments: WIP payment tests", time: now - 5_400 }]),
   gitCommandLog: async (): Promise<CommandEntry[]> => [
     { id: 1, at: Date.now() - 4000, dir: DEMO_PATH, command: "git status --porcelain=v2 --branch -z --untracked-files=all", millis: 21, ok: true, error: null },
     { id: 2, at: Date.now() - 3000, dir: DEMO_PATH, command: "git ls-files -z --cached --others --exclude-standard", millis: 9, ok: true, error: null },
@@ -126,6 +154,153 @@ export const mock = {
       "",
     ].join("\n"),
   }),
+  accountsList: async (): Promise<Account[]> => accounts,
+  accountAdd: async (provider: Account["provider"], host: string, token: string): Promise<Account> => {
+    await wait(500);
+    if (token.trim().length < 8) throw "The token was rejected. Check that it is correct and not expired.";
+    const a: Account = { id: `demo-${accounts.length + 1}`, provider, host, login: `${provider}-user`, name: null, isDefault: accounts.length === 0 };
+    accounts = [...accounts, a];
+    return a;
+  },
+  accountRemove: async (id: string) => {
+    const wasDefault = accounts.find((a) => a.id === id)?.isDefault;
+    accounts = accounts.filter((a) => a.id !== id);
+    if (wasDefault && accounts[0]) accounts[0] = { ...accounts[0], isDefault: true };
+  },
+  accountSetDefault: async (id: string) => {
+    accounts = accounts.map((a) => ({ ...a, isDefault: a.id === id }));
+  },
+  githubClientId: async (): Promise<string | null> => "demo-client-id",
+  githubDeviceStart: async (): Promise<DeviceCode> => {
+    devicePolls = 0;
+    return { deviceCode: "demo", userCode: "WDJB-MJHT", verificationUri: "https://github.com/login/device", interval: 1, expiresIn: 900 };
+  },
+  githubDevicePoll: async (host: string): Promise<DevicePoll> => {
+    if (++devicePolls < 3) return { state: "pending", slowDown: false };
+    const account: Account = { id: `demo-${accounts.length + 1}`, provider: "github", host, login: "acme-ops", name: "Acme Ops", isDefault: accounts.length === 0 };
+    accounts = [...accounts, account];
+    return { state: "done", account };
+  },
+
+  repoFetch: async (): Promise<SyncResult> => {
+    await wait(600);
+    return { output: "From github.com:acme/shop-api\n   9be0d17..c51e2aa  main -> origin/main" };
+  },
+  repoPull: async (_p: string, _mode: PullMode): Promise<SyncResult> => {
+    await wait(700);
+    behind = 0;
+    return { output: "Fast-forward\n 2 files changed, 14 insertions(+), 3 deletions(-)" };
+  },
+  repoPush: async (): Promise<SyncResult> => {
+    await wait(800);
+    if (behind > 0)
+      throw "The remote has commits you do not have yet. Pull first, then push again.\n\n! [rejected] feature/payments -> feature/payments (fetch first)";
+    ahead = 0;
+    return { output: "To github.com:acme/shop-api.git\n   72c3a90..a41f9c2  feature/payments -> feature/payments" };
+  },
+  tagPush: async (): Promise<SyncResult> => ({ output: "* [new tag] pushed" }),
+
+  filesStage: async () => {},
+  filesUnstage: async () => {},
+  filesDiscard: async (_p: string, items: { path: string; untracked: boolean }[]) => {
+    const gone = new Set(items.map((i) => i.path));
+    changes = changes.filter((c) => !gone.has(c.path));
+  },
+  worktreeDiff: async (_p: string, file: string, untracked: boolean): Promise<Diff> => ({
+    truncated: false,
+    binary: file.endsWith(".mp4"),
+    text: untracked
+      ? ["@@ -0,0 +1,6 @@", '+import { Router } from "express";', "+", "+export const orders = Router();", "+", '+orders.get("/", listOrders);', '+orders.post("/", createOrder);'].join("\n")
+      : [
+          '@@ -3,9 +3,11 @@ import { logger } from "./lib/logger";',
+          " ",
+          " const app = express();",
+          "-app.use(express.json());",
+          '+app.use(express.json({ limit: "1mb" }));',
+          "+app.use(requestId());",
+          " ",
+          ' app.use("/users", users);',
+          '+app.use("/orders", orders);',
+          ' app.get("/health", health);',
+        ].join("\n"),
+  }),
+  commitUndo: async () => {
+    changes = [{ path: "src/payments/stripe.ts", origPath: null, kind: "added", staged: true, unstaged: false, size: 2_310 }, ...changes];
+  },
+  commitAmend: async () => {},
+  commitRevert: async () => {},
+  commitCherryPick: async () => {},
+  repoReset: async (_p: string, _oid: string, _mode: ResetMode) => {},
+  operationAbort: async () => {},
+  repoTags: async (): Promise<Tag[]> => tags,
+  tagCreate: async (_p: string, name: string, oid: string, message?: string) => {
+    tags = [{ name, oid: oid.slice(0, 7), message: message ?? "", time: unix() }, ...tags];
+  },
+  tagDelete: async (_p: string, name: string) => {
+    tags = tags.filter((t) => t.name !== name);
+  },
+  stashPush: async (_p: string, message: string | undefined) => {
+    const list = await mock.repoStashes();
+    stashes = [{ name: "", message: `On feature/payments: ${message || "WIP"}`, time: unix() }, ...list].map((s, i) => ({ ...s, name: `stash@{${i}}` }));
+    changes = [];
+  },
+  stashAction: async (_p: string, name: string, action: StashAction) => {
+    const list = await mock.repoStashes();
+    if (action !== "apply") stashes = list.filter((s) => s.name !== name).map((s, i) => ({ ...s, name: `stash@{${i}}` }));
+  },
+  remoteAdd: async (path: string): Promise<RepoInfo> => mock.repoOpen(path),
+
+  hostingRepo: async (): Promise<HostedRepo> => ({
+    provider: "github",
+    host: "github.com",
+    owner: "acme",
+    name: "shop-api",
+    webUrl: "https://github.com/acme/shop-api",
+    account: accounts[0]?.login ?? null,
+  }),
+  hostingPulls: async (_p: string, filter: string): Promise<PullRequest[]> => {
+    await wait(300);
+    const all: PullRequest[] = [
+      { number: 48, title: "Card payments via Stripe", author: "dev-a", state: "open", draft: false, head: "feature/payments", base: "main", updatedAt: iso(600), url: "https://github.com/acme/shop-api/pull/48", labels: [{ name: "feature", color: "7c3aed" }] },
+      { number: 47, title: "Rate limit the login endpoint", author: "dev-b", state: "open", draft: true, head: "fix/login-rate", base: "main", updatedAt: iso(5_400), url: "https://github.com/acme/shop-api/pull/47", labels: [{ name: "security", color: "dc2626" }] },
+      { number: 41, title: "Cart total ignores discount", author: "dev-c", state: "merged", draft: false, head: "hotfix/cart-total", base: "main", updatedAt: iso(14_400), url: "https://github.com/acme/shop-api/pull/41", labels: [{ name: "bug", color: "d73a4a" }] },
+    ];
+    return filter === "all" ? all : all.filter((p) => (filter === "closed" ? p.state !== "open" : p.state === "open"));
+  },
+  hostingIssues: async (_p: string, filter: string): Promise<Issue[]> => {
+    await wait(300);
+    const all: Issue[] = [
+      { number: 52, title: "Refunds are not shown in the order history", author: "dev-b", state: "open", comments: 4, updatedAt: iso(3_000), url: "https://github.com/acme/shop-api/issues/52", labels: [{ name: "bug", color: "d73a4a" }] },
+      { number: 50, title: "Export orders to CSV", author: "dev-c", state: "open", comments: 1, updatedAt: iso(86_400), url: "https://github.com/acme/shop-api/issues/50", labels: [{ name: "enhancement", color: "a2eeef" }] },
+      { number: 44, title: "Docs: describe the webhook retries", author: "dev-a", state: "closed", comments: 2, updatedAt: iso(259_200), url: "https://github.com/acme/shop-api/issues/44", labels: [{ name: "docs", color: "0075ca" }] },
+    ];
+    return filter === "all" ? all : all.filter((i) => i.state === (filter === "closed" ? "closed" : "open"));
+  },
+  hostingRuns: async (): Promise<WorkflowRun[]> => {
+    await wait(300);
+    return [
+      { id: 3, name: "CI", title: "feat: card payments via Stripe", branch: "feature/payments", event: "push", status: "in_progress", conclusion: null, sha: "a41f9c2", createdAt: iso(120), url: "https://github.com/acme/shop-api/actions" },
+      { id: 2, name: "CI", title: "release: 1.4.0", branch: "main", event: "push", status: "completed", conclusion: "success", sha: "9be0d17", createdAt: iso(10_800), url: "https://github.com/acme/shop-api/actions" },
+      { id: 1, name: "Deploy", title: "Merge pull request #41", branch: "main", event: "push", status: "completed", conclusion: "failure", sha: "bb7d3e1", createdAt: iso(14_400), url: "https://github.com/acme/shop-api/actions" },
+    ];
+  },
+  hostingReleases: async (): Promise<Release[]> => [
+    { tag: "v1.4.0", name: "1.4.0", draft: false, prerelease: false, publishedAt: iso(10_800), url: "https://github.com/acme/shop-api/releases/tag/v1.4.0", assets: 3, downloads: 184 },
+    { tag: "v1.3.2", name: "1.3.2", draft: false, prerelease: false, publishedAt: iso(864_000), url: "https://github.com/acme/shop-api/releases/tag/v1.3.2", assets: 3, downloads: 961 },
+  ],
+  hostingCreatePull: async (_p: string, _pull: NewPull): Promise<string> => {
+    await wait(500);
+    return "https://github.com/acme/shop-api/pull/49";
+  },
+  hostingUserRepos: async (): Promise<RemoteRepoSummary[]> => [
+    { fullName: "acme/shop-api", description: "Orders and payments API", private: true, cloneUrl: "https://github.com/acme/shop-api.git", updatedAt: iso(600), stars: 12 },
+    { fullName: "acme/storefront", description: "Web shop front end", private: false, cloneUrl: "https://github.com/acme/storefront.git", updatedAt: iso(7_200), stars: 87 },
+    { fullName: "acme-dev/dotfiles", description: null, private: false, cloneUrl: "https://github.com/acme-dev/dotfiles.git", updatedAt: iso(604_800), stars: 3 },
+  ],
+  hostingPublish: async (_p: string, _a: string, repo: NewRepo): Promise<string> => {
+    await wait(700);
+    return `https://github.com/acme-dev/${repo.name}`;
+  },
 };
 
 const now = Math.floor(Date.now() / 1000);
