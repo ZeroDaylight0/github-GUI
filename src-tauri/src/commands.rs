@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use crate::error::Result;
-use crate::git::{repo, runner, status};
+use crate::git::{commit, repo, runner, status};
 
 #[tauri::command]
 pub fn git_info() -> Option<runner::GitBinary> {
@@ -26,6 +26,16 @@ pub async fn repo_init(path: PathBuf, default_branch: Option<String>) -> Result<
 #[tauri::command]
 pub async fn repo_status(path: PathBuf) -> Result<status::Status> {
     tauri::async_runtime::spawn_blocking(move || status::status(&path))
+        .await
+        .map_err(|e| crate::error::Error::Other(e.to_string()))?
+}
+
+#[tauri::command]
+pub async fn repo_commit(
+    path: PathBuf,
+    plans: Vec<commit::CommitPlan>,
+) -> Result<Vec<commit::CommitResult>> {
+    tauri::async_runtime::spawn_blocking(move || commit::commit_many(&path, &plans))
         .await
         .map_err(|e| crate::error::Error::Other(e.to_string()))?
 }

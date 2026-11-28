@@ -83,6 +83,36 @@ pub fn run_raw(dir: &Path, args: &[&str]) -> Result<Output> {
     Ok(output)
 }
 
+/// Runs git with `input` piped to stdin; used for long path lists
+/// (`--pathspec-from-file=-`) that would overflow the command line on Windows.
+pub fn run_with_stdin(dir: &Path, args: &[&str], input: &[u8]) -> Result<String> {
+    use std::io::Write;
+    use std::process::Stdio;
+
+    let git = git_binary().ok_or(Error::GitNotFound)?;
+    let mut child = base_command(&git.path)
+        .current_dir(dir)
+        .args(["-c", "core.quotepath=false", "-c", "color.ui=false"])
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    child
+        .stdin
+        .take()
+        .expect("stdin is piped")
+        .write_all(input)?;
+    let output = child.wait_with_output()?;
+    if output.status.success() {
+        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    } else {
+        Err(Error::Git(
+            String::from_utf8_lossy(&output.stderr).trim().to_string(),
+        ))
+    }
+}
+
 /// Runs git in `dir` and returns stdout, turning a non-zero exit into an error.
 pub fn run(dir: &Path, args: &[&str]) -> Result<String> {
     let output = run_raw(dir, args)?;

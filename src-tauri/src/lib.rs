@@ -18,6 +18,7 @@ pub fn run() {
             commands::repo_open,
             commands::repo_init,
             commands::repo_status,
+            commands::repo_commit,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Grafit");
