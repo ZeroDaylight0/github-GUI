@@ -75,11 +75,19 @@ fn base_command(git: &Path) -> Command {
 /// Runs git in `dir` and returns its output whether or not it succeeded.
 pub fn run_raw(dir: &Path, args: &[&str]) -> Result<Output> {
     let git = git_binary().ok_or(Error::GitNotFound)?;
+    let started = std::time::Instant::now();
     let output = base_command(&git.path)
         .current_dir(dir)
         .args(["-c", "core.quotepath=false", "-c", "color.ui=false"])
         .args(args)
         .output()?;
+    super::cmdlog::record(
+        dir,
+        args,
+        started.elapsed(),
+        output.status.success(),
+        &output.stderr,
+    );
     Ok(output)
 }
 
@@ -90,6 +98,7 @@ pub fn run_with_stdin(dir: &Path, args: &[&str], input: &[u8]) -> Result<String>
     use std::process::Stdio;
 
     let git = git_binary().ok_or(Error::GitNotFound)?;
+    let started = std::time::Instant::now();
     let mut child = base_command(&git.path)
         .current_dir(dir)
         .args(["-c", "core.quotepath=false", "-c", "color.ui=false"])
@@ -104,6 +113,13 @@ pub fn run_with_stdin(dir: &Path, args: &[&str], input: &[u8]) -> Result<String>
         .expect("stdin is piped")
         .write_all(input)?;
     let output = child.wait_with_output()?;
+    super::cmdlog::record(
+        dir,
+        args,
+        started.elapsed(),
+        output.status.success(),
+        &output.stderr,
+    );
     if output.status.success() {
         Ok(String::from_utf8_lossy(&output.stdout).into_owned())
     } else {
