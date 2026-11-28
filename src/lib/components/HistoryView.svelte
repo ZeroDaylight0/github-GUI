@@ -106,9 +106,12 @@
             />
           </svg>
           <span class="subject">
-            {#each row.commit.refs as ref (ref)}
+            {#each row.commit.refs.slice(0, 2) as ref (ref)}
               <span class="ref {refClass(ref)}">{ref.replace("tag: ", "")}</span>
             {/each}
+            {#if row.commit.refs.length > 2}
+              <span class="ref more" title={row.commit.refs.slice(2).join(", ")}>+{row.commit.refs.length - 2}</span>
+            {/if}
             {row.commit.subject}
           </span>
           <span class="who">{row.commit.author}</span>
@@ -238,6 +241,11 @@
   .ref.remote {
     border: 1px solid var(--line-strong);
     color: var(--text-muted);
+  }
+
+  .ref.more {
+    color: var(--text-faint);
+    border: 1px dashed var(--line-strong);
   }
 
   .ref.tag {

@@ -8,19 +8,13 @@
   import { pickFolder } from "$lib/folders";
   import FileList from "./FileList.svelte";
   import CommitPanel from "./CommitPanel.svelte";
-  import Icon, { type IconName } from "./Icon.svelte";
-  import HistoryView from "./HistoryView.svelte";
-  import BranchesView from "./BranchesView.svelte";
+  import Icon from "./Icon.svelte";
+  import AdvancedView, { type AdvancedSection } from "./advanced/AdvancedView.svelte";
   import { settings } from "$lib/stores/settings.svelte";
   import { shortcuts } from "$lib/stores/shortcuts.svelte";
 
-  type View = "changes" | "history" | "branches";
+  type View = AdvancedSection;
   let view = $state<View>("changes");
-  const tabs: { id: View; icon: IconName; label: () => string }[] = [
-    { id: "changes", icon: "file", label: () => i18n.t.advanced.changes },
-    { id: "history", icon: "history", label: () => i18n.t.advanced.history },
-    { id: "branches", icon: "branch", label: () => i18n.t.advanced.branches },
-  ];
 
   const t = $derived(i18n.t.project);
 
@@ -109,6 +103,54 @@
   }
 </script>
 
+{#snippet repoInfo()}
+  <div class="who">
+    <div class="name-row">
+      <h1>{repo.name}</h1>
+      {#if branch?.head}
+        <span class="pill mono"><Icon name="branch" size={12} />{branch.head}</span>
+      {/if}
+      {#if branch?.unborn}
+        <span class="pill muted">{t.unborn}</span>
+      {/if}
+    </div>
+    <div class="paths">
+      <span class="mono">{repo.path}</span>
+      {#if origin}
+        <span class="link">{remoteLabel(origin.url)}</span>
+      {:else if repo.isRepo}
+        <span>{t.noRemote}</span>
+      {/if}
+    </div>
+  </div>
+  <button class="ghost" onclick={() => project.refresh()} disabled={!repo.isRepo} title={t.refresh + keyHint("refresh")}>
+    <Icon name="sync" />{t.refresh}
+  </button>
+{/snippet}
+
+{#snippet noticeBar()}
+  {#if notice}
+    <div class="notice {notice.kind}" transition:fly={{ y: -6, duration: 200 }}>
+      <Icon name={notice.kind === "ok" ? "check" : "warning"} />
+      <span>{notice.text}</span>
+      <button class="x" aria-label="×" onclick={() => (notice = null)}><Icon name="close" size={13} /></button>
+    </div>
+  {/if}
+{/snippet}
+
+{#snippet work()}
+  <div class="work-col">
+    {@render noticeBar()}
+    <div class="work">
+      <FileList files={entries} {selected} />
+      <CommitPanel bind:this={panel} bind:described {files} {selected} {busy} oncommit={commit} />
+    </div>
+  </div>
+{/snippet}
+
+{#if settings.mode === "advanced" && repo.isRepo}
+  <AdvancedView bind:section={view} header={repoInfo} changes={work} />
+{:else}
 <div class="view">
   <nav class="side" aria-label={t.recent}>
     <div class="side-title">{t.recent}</div>
@@ -128,42 +170,14 @@
 
   <main class="main">
     <header class="head">
-      <div class="who">
-        <div class="name-row">
-          <h1>{repo.name}</h1>
-          {#if branch?.head}
-            <span class="pill mono"><Icon name="branch" size={12} />{branch.head}</span>
-          {/if}
-          {#if branch?.unborn}
-            <span class="pill muted">{t.unborn}</span>
-          {/if}
-        </div>
-        <div class="paths">
-          <span class="mono">{repo.path}</span>
-          {#if origin}
-            <span class="link">{remoteLabel(origin.url)}</span>
-          {:else if repo.isRepo}
-            <span>{t.noRemote}</span>
-          {/if}
-        </div>
-      </div>
-      <button class="ghost" onclick={() => project.refresh()} disabled={!repo.isRepo} title={t.refresh + keyHint("refresh")}>
-        <Icon name="sync" />{t.refresh}
-      </button>
+      {@render repoInfo()}
       <button class="ghost" onclick={changeFolder} title={t.changeFolder + keyHint("openFolder")}>
         <Icon name="folder" />{t.changeFolder}
       </button>
     </header>
 
-    {#if notice}
-      <div class="notice {notice.kind}" transition:fly={{ y: -6, duration: 200 }}>
-        <Icon name={notice.kind === "ok" ? "check" : "warning"} />
-        <span>{notice.text}</span>
-        <button class="x" aria-label="×" onclick={() => (notice = null)}><Icon name="close" size={13} /></button>
-      </div>
-    {/if}
-
     {#if !repo.isRepo}
+      {@render noticeBar()}
       <section class="init" in:fade={{ duration: 200 }}>
         <div class="init-icon"><Icon name="branch" size={24} stroke={1.5} /></div>
         {#if repo.parentRepo}
@@ -180,22 +194,7 @@
         {/if}
       </section>
     {:else}
-      {#if settings.mode === "advanced"}
-        <div class="tabs" role="tablist" aria-label={i18n.t.advanced.sections}>
-          {#each tabs as tab (tab.id)}
-            <button role="tab" aria-selected={view === tab.id} class:on={view === tab.id} onclick={() => (view = tab.id)}>
-              <Icon name={tab.icon} size={15} />{tab.label()}
-              {#if tab.id === "changes" && files.length}<span class="mono count">{files.length}</span>{/if}
-            </button>
-          {/each}
-        </div>
-      {/if}
-      {#if settings.mode === "advanced" && view === "history"}
-        <HistoryView />
-      {:else if settings.mode === "advanced" && view === "branches"}
-        <BranchesView />
-      {:else}
-        {#if settings.showHints && settings.mode === "simple"}
+        {#if settings.showHints}
           <ol class="guide" aria-label={i18n.t.guide.step1}>
             {#if files.length === 0}
               <li class="guide-empty"><Icon name="info" size={15} />{i18n.t.guide.noChanges}</li>
@@ -218,14 +217,11 @@
             </li>
           </ol>
         {/if}
-        <div class="work">
-          <FileList files={entries} {selected} />
-          <CommitPanel bind:this={panel} bind:described {files} {selected} {busy} oncommit={commit} />
-        </div>
-      {/if}
+        {@render work()}
     {/if}
   </main>
 </div>
+{/if}
 
 <style>
   .view {
@@ -585,43 +581,12 @@
     background: var(--surface-2);
   }
 
-  .tabs {
+  .work-col {
+    flex: 1;
+    min-height: 0;
     display: flex;
-    gap: 4px;
-    margin-bottom: -4px;
-  }
-
-  .tabs button {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 7px 14px;
-    border: 1px solid transparent;
-    border-radius: 8px;
-    background: transparent;
-    color: var(--text-muted);
-    transition:
-      background-color var(--dur-fast),
-      color var(--dur-fast);
-  }
-
-  .tabs button:hover {
-    color: var(--text);
-  }
-
-  .tabs button.on {
-    background: var(--surface);
-    border-color: var(--line);
-    color: var(--text);
-    font-weight: 600;
-  }
-
-  .count {
-    padding: 0 6px;
-    font-size: 11px;
-    border-radius: 999px;
-    background: var(--accent-soft);
-    color: var(--accent-text);
+    flex-direction: column;
+    gap: 12px;
   }
 
   .work {
