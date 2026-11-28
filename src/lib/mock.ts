@@ -366,7 +366,7 @@ export const mock = {
       url: `https://github.com/acme/shop-api/pull/${number}`,
       mergeable: true,
       files: [
-        { path: "src/payments/stripe.ts", status: "added", additions: 64, deletions: 0, patch: "@@ -0,0 +1,6 @@\n+import Stripe from \"stripe\";\n+\n+export const stripe = new Stripe(process.env.STRIPE_KEY!);\n+\n+export const createIntent = (amount: number, currency: string) =>\n+  stripe.paymentIntents.create({ amount, currency });" },
+        { path: "src/payments/stripe.ts", status: "added", additions: 6, deletions: 0, patch: "@@ -0,0 +1,6 @@\n+import Stripe from \"stripe\";\n+\n+export const stripe = new Stripe(process.env.STRIPE_KEY!);\n+\n+export const createIntent = (amount: number, currency: string) =>\n+  stripe.paymentIntents.create({ amount, currency });" },
         { path: "src/server.ts", status: "modified", additions: 2, deletions: 1, patch: "@@ -12,7 +12,8 @@\n const app = express();\n-app.use(express.json());\n+app.use(express.json({ limit: \"1mb\" }));\n+app.use(\"/payments\", payments);" },
       ],
     };
