@@ -122,17 +122,17 @@
     notice = null;
     try {
       const done = await api.repoCommit(repo.path, plans);
-      notice = {
-        kind: "ok",
-        text:
-          done.length === 1
-            ? fmt(i18n.t.commit.doneOne, { message: done[0].message })
-            : fmt(i18n.t.commit.doneMany, { n: done.length }),
-      };
+      // Success is told once, in a notification (with Undo for a single commit);
+      // the banner above the files is kept for errors.
+      const text =
+        done.length === 1
+          ? fmt(i18n.t.commit.doneOne, { message: done[0].message })
+          : fmt(i18n.t.commit.doneMany, { n: done.length });
       panel?.reset();
       await project.refresh();
       project.revision++;
-      if (done.length === 1) toasts.ok(notice.text, undefined, { label: i18n.t.hub.undoCommit, run: undoLast });
+      if (done.length === 1) toasts.ok(text, undefined, { label: i18n.t.hub.undoCommit, run: undoLast });
+      else toasts.ok(text);
     } catch (e) {
       notice = { kind: "error", text: String(e) };
     } finally {

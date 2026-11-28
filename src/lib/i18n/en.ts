@@ -112,6 +112,7 @@ export const en: Dictionary = {
     pushN: "Push {n} commits",
     commitOnly: "Commit",
     commitN: "Make {n} commit|Make {n} commits",
+    commitNone: "Make commits",
     splitLead: "Tick files on the left, write a message and press “Add commit”. Repeat for the next files, then make all the commits at once.",
     addCommit: "Add commit · {files}",
     addCommitEmpty: "Tick files on the left",
@@ -125,7 +126,7 @@ export const en: Dictionary = {
     doneOne: "Committed: {message}",
     doneMany: "{n} commits made",
     inCommit: "in commit {n}",
-    groupMessage: "Commit {n} message",
+    groupMessage: "Message for commit {n}",
   },
   advanced: {
     sections: "Sections",
