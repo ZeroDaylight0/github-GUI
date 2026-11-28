@@ -212,14 +212,17 @@
           {@const pending = folder.files.filter(isChange).length}
           {@const n = folder.files.filter((f) => selected.has(f.path)).length}
           <div class="row" class:dim={pending === 0} style:padding-left="{12 + row.depth * 22}px">
-            <input
-              type="checkbox"
-              disabled={pending === 0}
-              checked={pending > 0 && n === pending}
-              indeterminate={n > 0 && n < pending}
-              onchange={() => toggleFolder(folder.files)}
-              aria-label={folder.name}
-            />
+            {#if pending === 0}
+              <span class="no-check"></span>
+            {:else}
+              <input
+                type="checkbox"
+                checked={n === pending}
+                indeterminate={n > 0 && n < pending}
+                onchange={() => toggleFolder(folder.files)}
+                aria-label={folder.name}
+              />
+            {/if}
             <button class="folder" onclick={() => toggleCollapse(folder.path)} aria-expanded={!collapsed.has(folder.path)}>
               <span class="chev" class:closed={collapsed.has(folder.path)}><Icon name="chevronDown" size={13} /></span>
               <span class="folder-icon"><Icon name="folder" /></span>
@@ -241,13 +244,16 @@
             class:dim={unchanged}
             style:padding-left="{12 + row.depth * 22}px"
           >
-            <input
-              type="checkbox"
-              disabled={unchanged}
-              checked={selected.has(change.path)}
-              onchange={() => toggleFile(change.path)}
-              aria-label={change.path}
-            />
+            {#if unchanged}
+              <span class="no-check"></span>
+            {:else}
+              <input
+                type="checkbox"
+                checked={selected.has(change.path)}
+                onchange={() => toggleFile(change.path)}
+                aria-label={change.path}
+              />
+            {/if}
             <span class="file">
               <span class="file-icon" class:warn={secret}><Icon name={secret ? "warning" : "file"} /></span>
               <span class="name" class:struck={change.kind === "deleted"} title={change.path}>{row.node.name}</span>
@@ -406,8 +412,9 @@
     color: var(--text-muted);
   }
 
-  .row.dim input:disabled {
-    opacity: 0.35;
+  .no-check {
+    width: 15px;
+    height: 15px;
   }
 
   .pending {
