@@ -293,7 +293,7 @@
             {#if row.commit.refs.length > 2}
               <span class="ref more" title={row.commit.refs.slice(2).join(", ")}>+{row.commit.refs.length - 2}</span>
             {/if}
-            {#each ticketParts(row.commit.subject) as part, k (k)}{#if part.id}<span class="ticket-link" role="link" tabindex="-1" onclick={(e) => openTicket(e, part.id!)} onkeydown={() => {}}>{part.text}</span>{:else}{part.text}{/if}{/each}
+            <span class="subj-text">{#each ticketParts(row.commit.subject) as part, k (k)}{#if part.id}<span class="ticket-link" role="link" tabindex="-1" onclick={(e) => openTicket(e, part.id!)} onkeydown={() => {}}>{part.text}</span>{:else}{part.text}{/if}{/each}</span>
           </span>
           <span class="who">{row.commit.author}</span>
           <span class="mono when">{ago(row.commit.time)}</span>
@@ -468,7 +468,8 @@
     width: 100%;
     height: 34px;
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+    /* Fixed widths for author, time and hash, so they form straight columns. */
+    grid-template-columns: auto minmax(0, 1fr) 52px 104px 56px;
     align-items: center;
     gap: 10px;
     padding: 0 12px 0 4px;
@@ -487,21 +488,37 @@
     color: var(--text);
   }
 
+  /* Branch labels shrink first, so the commit message always stays readable. */
   .subject {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  .subj-text {
+    flex: 1 1 0;
+    min-width: 70px;
     overflow: hidden;
     text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .ref {
     display: inline-block;
+    flex: 0 1 auto;
+    min-width: 58px;
+    max-width: 130px;
+    overflow: hidden;
+    text-overflow: ellipsis;
     margin-right: 6px;
     padding: 0 6px;
     font-family: var(--font-mono);
     font-size: 10.5px;
     line-height: 17px;
     border-radius: 5px;
-    vertical-align: 1px;
+    /* overflow: hidden moves an inline-block's baseline to its bottom edge, so align by the middle. */
+    vertical-align: middle;
   }
 
   .ref.local {
@@ -515,6 +532,8 @@
   }
 
   .ref.more {
+    flex: none;
+    min-width: 0;
     color: var(--text-faint);
     border: 1px dashed var(--line-strong);
   }
@@ -522,6 +541,16 @@
   .ref.tag {
     background: var(--success-soft);
     color: var(--success);
+  }
+
+  .who {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .when {
+    text-align: right;
   }
 
   .who,
