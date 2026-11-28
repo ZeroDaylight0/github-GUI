@@ -74,10 +74,17 @@ fn base_command(git: &Path) -> Command {
 
 /// Runs git in `dir` and returns its output whether or not it succeeded.
 pub fn run_raw(dir: &Path, args: &[&str]) -> Result<Output> {
+    run_raw_env(dir, args, &[])
+}
+
+/// Like [`run_raw`] with extra environment variables. Secrets (tokens) are passed this way,
+/// never as arguments, so they stay out of the process list and the command log.
+pub fn run_raw_env(dir: &Path, args: &[&str], envs: &[(String, String)]) -> Result<Output> {
     let git = git_binary().ok_or(Error::GitNotFound)?;
     let started = std::time::Instant::now();
     let output = base_command(&git.path)
         .current_dir(dir)
+        .envs(envs.iter().map(|(k, v)| (k.as_str(), v.as_str())))
         .args(["-c", "core.quotepath=false", "-c", "color.ui=false"])
         .args(args)
         .output()?;
@@ -131,7 +138,12 @@ pub fn run_with_stdin(dir: &Path, args: &[&str], input: &[u8]) -> Result<String>
 
 /// Runs git in `dir` and returns stdout, turning a non-zero exit into an error.
 pub fn run(dir: &Path, args: &[&str]) -> Result<String> {
-    let output = run_raw(dir, args)?;
+    run_env(dir, args, &[])
+}
+
+/// Like [`run`] with extra environment variables.
+pub fn run_env(dir: &Path, args: &[&str], envs: &[(String, String)]) -> Result<String> {
+    let output = run_raw_env(dir, args, envs)?;
     if output.status.success() {
         Ok(String::from_utf8_lossy(&output.stdout).into_owned())
     } else {
