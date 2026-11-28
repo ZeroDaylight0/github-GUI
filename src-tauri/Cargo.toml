@@ -5,7 +5,7 @@ description = "Fast cross-platform desktop client for Git"
 authors = ["ZeroDaylight0"]
 edition = "2024"
 license = "MIT"
-repository = "https://github.com/ZeroDaylight0/grafit"
+repository = "https://github.com/ZeroDaylight0/github-GUI"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
