@@ -13,6 +13,25 @@
   import type { ReflogEntry } from "$lib/api";
   import { timeAgo } from "$lib/time";
 
+  /** Splits a subject into text and ticket numbers (SHOP-142) when ticket links are set up. */
+  function ticketParts(subject: string): { text: string; id?: string }[] {
+    if (!settings.ticketUrl) return [{ text: subject }];
+    const out: { text: string; id?: string }[] = [];
+    let last = 0;
+    for (const m of subject.matchAll(/\b[A-Z][A-Z0-9]{1,9}-\d+\b/g)) {
+      if (m.index! > last) out.push({ text: subject.slice(last, m.index) });
+      out.push({ text: m[0], id: m[0] });
+      last = m.index! + m[0].length;
+    }
+    if (last < subject.length) out.push({ text: subject.slice(last) });
+    return out;
+  }
+
+  function openTicket(e: Event, id: string) {
+    e.stopPropagation();
+    openExternal(settings.ticketUrl.replace("{id}", encodeURIComponent(id)));
+  }
+
   let rebaseOpen = $state(false);
   let showReflog = $state(false);
   let reflog = $state<ReflogEntry[]>([]);
@@ -274,7 +293,7 @@
             {#if row.commit.refs.length > 2}
               <span class="ref more" title={row.commit.refs.slice(2).join(", ")}>+{row.commit.refs.length - 2}</span>
             {/if}
-            {row.commit.subject}
+            {#each ticketParts(row.commit.subject) as part, k (k)}{#if part.id}<span class="ticket-link" role="link" tabindex="-1" onclick={(e) => openTicket(e, part.id!)} onkeydown={() => {}}>{part.text}</span>{:else}{part.text}{/if}{/each}
           </span>
           <span class="who">{row.commit.author}</span>
           <span class="mono when">{ago(row.commit.time)}</span>
@@ -333,6 +352,13 @@
 </div>
 
 <style>
+  .ticket-link {
+    color: var(--accent-text);
+    text-decoration: underline;
+    text-decoration-style: dotted;
+    cursor: pointer;
+  }
+
   .history-wrap {
     flex: 1;
     min-height: 0;

@@ -9,6 +9,8 @@
   import CommandPalette from "$lib/components/CommandPalette.svelte";
   import { accounts } from "$lib/stores/accounts.svelte";
   import { project } from "$lib/stores/project.svelte";
+  import { api, isTauri } from "$lib/api";
+  import { applyNetwork, checkForUpdate } from "$lib/system";
   import { invoke } from "@tauri-apps/api/core";
   import { settings } from "$lib/stores/settings.svelte";
   import { shortcuts } from "$lib/stores/shortcuts.svelte";
@@ -28,10 +30,19 @@
     }
   });
 
+  async function startup() {
+    settings.applyPolicy(await api.adminPolicy().catch(() => null));
+    await applyNetwork();
+    accounts.load();
+    if (isTauri && settings.checkUpdates && !settings.offline) {
+      setTimeout(() => checkForUpdate(false), 4000);
+    }
+  }
+
   onMount(() => {
     settings.init();
     shortcuts.init();
-    accounts.load();
+    startup();
     const off = [
       shortcuts.on("openSettings", () => ui.toggleSettings()),
       shortcuts.on("closeOverlay", () => ui.closeSettings()),

@@ -461,3 +461,30 @@ a:hover {
   backdrop-filter: blur(var(--glass-blur, 0px));
   -webkit-backdrop-filter: blur(var(--glass-blur, 0px));
 }
+
+/* High contrast (accessibility): stronger text, lines and focus, no translucency. */
+:root.hc[data-theme="dark"] {
+  --text: #ffffff;
+  --text-2: #f2f2f2;
+  --text-muted: #e0e0e0;
+  --text-faint: #c8c8c8;
+  --line: #6b6b6b;
+  --line-strong: #9a9a9a;
+  --line-focus: #ffffff;
+  --accent-text: #d2c2ff;
+}
+
+:root.hc[data-theme="light"] {
+  --text: #000000;
+  --text-2: #111111;
+  --text-muted: #2b2b2b;
+  --text-faint: #444444;
+  --line: #6b6b6b;
+  --line-strong: #3a3a3a;
+  --line-focus: #000000;
+  --accent-text: #3b0ea8;
+}
+
+:root.hc :focus-visible {
+  outline-width: 3px;
+}

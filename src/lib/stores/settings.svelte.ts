@@ -27,6 +27,12 @@ interface Persisted {
   pullMode: PullPref;
   githubClientId: string;
   fetchOnOpen: boolean;
+  proxy: string;
+  caFile: string;
+  offline: boolean;
+  checkUpdates: boolean;
+  ticketUrl: string;
+  highContrast: boolean;
   appearance: Omit<Appearance, "backgroundImage">;
 }
 
@@ -61,6 +67,15 @@ class Settings {
   /** OAuth app client ID for browser sign-in; empty uses the one built into Grafit. */
   githubClientId = $state("");
   fetchOnOpen = $state(true);
+  proxy = $state("");
+  caFile = $state("");
+  offline = $state(false);
+  checkUpdates = $state(true);
+  /** Link for ticket numbers such as SHOP-142: "https://jira.example.com/browse/{id}". */
+  ticketUrl = $state("");
+  highContrast = $state(false);
+  /** Settings fixed by the organization's policy file; the UI shows them as read-only. */
+  locked = $state<string[]>([]);
   appearance = $state<Appearance>({ ...defaultAppearance });
 
   #media: MediaQueryList | null = null;
@@ -83,6 +98,12 @@ class Settings {
     this.pullMode = saved.pullMode ?? "ffOnly";
     this.githubClientId = saved.githubClientId ?? "";
     this.fetchOnOpen = saved.fetchOnOpen ?? true;
+    this.proxy = saved.proxy ?? "";
+    this.caFile = saved.caFile ?? "";
+    this.offline = saved.offline ?? false;
+    this.checkUpdates = saved.checkUpdates ?? true;
+    this.ticketUrl = saved.ticketUrl ?? "";
+    this.highContrast = saved.highContrast ?? false;
     let image: string | null = null;
     try {
       image = localStorage.getItem(IMAGE_KEY);
@@ -124,8 +145,24 @@ class Settings {
 
   /** Generic setter for simple preferences. */
   update<K extends keyof Omit<Persisted, "appearance" | "theme" | "locale">>(key: K, value: Persisted[K]) {
+    if (this.locked.includes(key)) return;
     (this as unknown as Record<string, unknown>)[key] = value;
     this.save();
+    if (key === "highContrast") this.applyTheme(true);
+  }
+
+  /** Values from the administrator's policy file win over the user's and cannot be changed. */
+  applyPolicy(policy: Record<string, unknown> | null) {
+    if (!policy) return;
+    const allowed = ["offline", "proxy", "caFile", "checkUpdates", "defaultBranch", "fetchOnOpen", "ticketUrl", "confirmDangerous"];
+    const locked: string[] = [];
+    for (const key of allowed) {
+      if (key in policy) {
+        (this as unknown as Record<string, unknown>)[key] = policy[key];
+        locked.push(key);
+      }
+    }
+    this.locked = locked;
   }
 
   setCloseToTray(value: boolean) {
@@ -168,6 +205,7 @@ class Settings {
       window.setTimeout(() => root.classList.remove("theme-transition"), 360);
     }
     root.dataset.theme = this.resolvedTheme;
+    root.classList.toggle("hc", this.highContrast);
     applyAppearance(this.appearance, this.resolvedTheme);
   }
 
@@ -191,6 +229,12 @@ class Settings {
       pullMode: this.pullMode,
       githubClientId: this.githubClientId,
       fetchOnOpen: this.fetchOnOpen,
+      proxy: this.proxy,
+      caFile: this.caFile,
+      offline: this.offline,
+      checkUpdates: this.checkUpdates,
+      ticketUrl: this.ticketUrl,
+      highContrast: this.highContrast,
       appearance,
     };
     try {

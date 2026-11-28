@@ -20,6 +20,14 @@
   import { ui as uiStore, type SettingsSection } from "$lib/stores/ui.svelte";
   import { playSound, setCustomSound, customSound, toasts } from "$lib/stores/toasts.svelte";
   import { openExternal } from "$lib/folders";
+  import { applyNetwork, checkForUpdate, exportDiagnostics } from "$lib/system";
+
+  let netError = $state<string | null>(null);
+  async function setNet(key: "proxy" | "caFile" | "offline", value: string | boolean) {
+    settings.update(key, value as never);
+    netError = await applyNetwork();
+  }
+  const lockedNote = (key: string) => (settings.locked.includes(key) ? h.lockedByPolicy : undefined);
 
   type Section = SettingsSection;
 
@@ -30,7 +38,7 @@
     section = uiStore.settingsSection;
   });
   const h = $derived(i18n.t.hub);
-  const title = (id: Section) => (id === "accounts" ? h.accounts : id === "sync" ? h.syncSection : t[id]);
+  const title = (id: Section) => (id === "accounts" ? h.accounts : id === "sync" ? h.syncNetwork : t[id]);
   let soundInput: HTMLInputElement | undefined = $state();
   let hasCustom = $state(customSound() !== null);
 
@@ -172,6 +180,9 @@
           </Row>
           <Row label={t.closeToTray} hint={t.closeToTrayHint}>
             <Switch label={t.closeToTray} checked={settings.closeToTray} onchange={(v) => settings.update("closeToTray", v)} />
+          </Row>
+          <Row label={h.highContrast} hint={h.highContrastHint}>
+            <Switch label={h.highContrast} checked={settings.highContrast} onchange={(v) => settings.update("highContrast", v)} />
           </Row>
           <Row label={t.confirmDangerous} hint={t.confirmDangerousHint}>
             <Switch
@@ -390,6 +401,9 @@
               <button class="link" onclick={() => settings.update("templates", [...defaultTemplates])}>{t.resetHotkeys}</button>
             </div>
           </Row>
+          <Row label={h.ticketUrl} hint={h.ticketUrlHint}>
+            <input class="text mono" value={settings.ticketUrl} placeholder={"https://jira.company.com/browse/{id}"} aria-label={h.ticketUrl} onchange={(e) => settings.update("ticketUrl", (e.currentTarget as HTMLInputElement).value.trim())} />
+          </Row>
           <h2>Git</h2>
           {#if git}
             <Row label={t.gitFound}><span class="mono value">{git.version}</span></Row>
@@ -422,9 +436,20 @@
               onchange={(v) => settings.update("pullMode", v)}
             />
           </Row>
-          <Row label={h.fetchOnOpen} hint={h.fetchOnOpenHint}>
+          <Row label={h.fetchOnOpen} hint={lockedNote("fetchOnOpen") ?? h.fetchOnOpenHint}>
             <Switch label={h.fetchOnOpen} checked={settings.fetchOnOpen} onchange={(v) => settings.update("fetchOnOpen", v)} />
           </Row>
+          <h2>{h.network}</h2>
+          <Row label={h.offline} hint={lockedNote("offline") ?? h.offlineHint}>
+            <Switch label={h.offline} checked={settings.offline} onchange={(v) => setNet("offline", v)} />
+          </Row>
+          <Row label={h.proxy} hint={lockedNote("proxy") ?? h.proxyHint}>
+            <input class="text mono" value={settings.proxy} placeholder="http://proxy.company.com:3128" aria-label={h.proxy} disabled={settings.locked.includes("proxy")} onchange={(e) => setNet("proxy", (e.currentTarget as HTMLInputElement).value.trim())} />
+          </Row>
+          <Row label={h.caFile} hint={lockedNote("caFile") ?? h.caFileHint}>
+            <input class="text mono" value={settings.caFile} placeholder="C:\\certs\\company-root.pem" aria-label={h.caFile} disabled={settings.locked.includes("caFile")} onchange={(e) => setNet("caFile", (e.currentTarget as HTMLInputElement).value.trim())} />
+          </Row>
+          {#if netError}<div class="error-box">{netError}</div>{/if}
         {:else if section === "notifications"}
           <Row label={h.sound} hint={h.soundHint}>
             <Segmented
@@ -469,6 +494,13 @@
           </Row>
         {:else}
           <div class="about">
+            <Row label={h.checkUpdates} hint={lockedNote("checkUpdates") ?? h.checkUpdatesHint}>
+              <Switch label={h.checkUpdates} checked={settings.checkUpdates} onchange={(v) => settings.update("checkUpdates", v)} />
+              <button class="btn" onclick={() => checkForUpdate(true)}>{h.checkNow}</button>
+            </Row>
+            <Row label={h.diagnostics} hint={h.diagnosticsHint}>
+              <button class="btn" onclick={exportDiagnostics}>{h.exportDiagnostics}</button>
+            </Row>
             <div class="about-name">Grafit</div>
             <Row label={t.version}><span class="mono value">{version}</span></Row>
             <Row label={t.license}>
