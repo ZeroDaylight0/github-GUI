@@ -10,6 +10,11 @@ export type ActionId =
   | "tabChanges"
   | "tabHistory"
   | "tabBranches"
+  | "palette"
+  | "fetch"
+  | "pull"
+  | "push"
+  | "goHome"
   | "closeOverlay";
 
 export const defaultShortcuts: Record<ActionId, string> = {
@@ -24,6 +29,11 @@ export const defaultShortcuts: Record<ActionId, string> = {
   tabChanges: "Ctrl+1",
   tabHistory: "Ctrl+2",
   tabBranches: "Ctrl+3",
+  palette: "Ctrl+K",
+  fetch: "Ctrl+Shift+F",
+  pull: "Ctrl+Shift+P",
+  push: "Ctrl+P",
+  goHome: "Ctrl+Shift+H",
   closeOverlay: "Escape",
 };
 
@@ -93,6 +103,14 @@ class Shortcuts {
     if (!this.#handlers.has(action)) this.#handlers.set(action, new Set());
     this.#handlers.get(action)!.add(fn);
     return () => this.#handlers.get(action)?.delete(fn);
+  }
+
+  /** Runs an action as if its shortcut was pressed (command palette). */
+  trigger(action: ActionId): boolean {
+    const fns = this.#handlers.get(action);
+    if (!fns || fns.size === 0) return false;
+    for (const fn of [...fns]) fn();
+    return true;
   }
 
   /** Returns true when the event triggered an action. */

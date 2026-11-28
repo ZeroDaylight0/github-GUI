@@ -3,6 +3,11 @@
   import { onMount } from "svelte";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import TitleBar from "$lib/components/TitleBar.svelte";
+  import Toasts from "$lib/components/Toasts.svelte";
+  import AccountDialog from "$lib/components/AccountDialog.svelte";
+  import CommandPalette from "$lib/components/CommandPalette.svelte";
+  import { accounts } from "$lib/stores/accounts.svelte";
+  import { project } from "$lib/stores/project.svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { settings } from "$lib/stores/settings.svelte";
   import { shortcuts } from "$lib/stores/shortcuts.svelte";
@@ -22,12 +27,18 @@
   onMount(() => {
     settings.init();
     shortcuts.init();
+    accounts.load();
     const off = [
       shortcuts.on("openSettings", () => ui.toggleSettings()),
       shortcuts.on("closeOverlay", () => ui.closeSettings()),
       shortcuts.on("toggleTheme", () => settings.toggleTheme()),
       shortcuts.on("toggleMode", () => settings.setMode(settings.mode === "simple" ? "advanced" : "simple")),
       shortcuts.on("toggleLanguage", () => settings.setLocale(i18n.locale === "ru" ? "en" : "ru")),
+      shortcuts.on("palette", () => (ui.paletteOpen = !ui.paletteOpen)),
+      shortcuts.on("fetch", () => project.fetch()),
+      shortcuts.on("pull", () => project.pull()),
+      shortcuts.on("push", () => project.push()),
+      shortcuts.on("goHome", () => (ui.closeSettings(), project.close())),
     ];
     // The window starts hidden so it never flashes an unstyled frame.
     if ("__TAURI_INTERNALS__" in window) {
@@ -48,6 +59,9 @@
     {@render children()}
   </div>
 </div>
+<Toasts />
+{#if accounts.dialogOpen}<AccountDialog />{/if}
+{#if ui.paletteOpen}<CommandPalette />{/if}
 
 <style>
   .app {
