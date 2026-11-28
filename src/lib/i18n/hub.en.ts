@@ -225,5 +225,6 @@ export const hubEn: HubDictionary = {
 
   palette: "Command palette",
   paletteHint: "Type a command or a project name",
+  demoNote: "Web demo with sample data: nothing is saved or sent",
   nothing: "Nothing found",
 };

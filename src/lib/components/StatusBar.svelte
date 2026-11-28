@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { api, isTauri, type GitBinary } from "$lib/api";
+  import { api, isDemo, type GitBinary } from "$lib/api";
   import { i18n, fmt } from "$lib/i18n/index.svelte";
   import { project } from "$lib/stores/project.svelte";
 
@@ -25,12 +25,23 @@
     <span class="mono">↑{branch.ahead} ↓{branch.behind}</span>
   {/if}
   <span class="grow"></span>
+  {#if isDemo}
+    <span class="demo">{i18n.t.hub.demoNote}</span>
+  {/if}
   {#if project.repo?.isRepo}
     <span>{t.watching}</span>
   {/if}
 </footer>
 
 <style>
+  .demo {
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent-text);
+    font-weight: 600;
+  }
+
   .bar {
     height: var(--statusbar-h);
     flex: none;
