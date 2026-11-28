@@ -1,8 +1,17 @@
 <script lang="ts">
   import Icon from "$lib/components/Icon.svelte";
   import { i18n } from "$lib/i18n/index.svelte";
+  import { project } from "$lib/stores/project.svelte";
+  import { pickFolder } from "$lib/folders";
+
+  let { dragging = false }: { dragging?: boolean } = $props();
 
   const t = $derived(i18n.t.welcome);
+
+  async function choose() {
+    const path = await pickFolder();
+    if (path) await project.open(path);
+  }
 
   const greeting = $derived.by(() => {
     const h = new Date().getHours();
@@ -12,7 +21,6 @@
     return t.greetingEvening;
   });
 
-  let dragging = $state(false);
   let cloneUrl = $state("");
 </script>
 
@@ -23,22 +31,18 @@
       <p>{t.subtitle}</p>
     </header>
 
-    <section
-      class="drop"
-      class:dragging
-      role="region"
-      aria-label={t.dropTitle}
-      ondragenter={() => (dragging = true)}
-      ondragleave={() => (dragging = false)}
-      ondrop={() => (dragging = false)}
-    >
+    <section class="drop" class:dragging aria-label={t.dropTitle}>
       <div class="drop-icon"><Icon name="folderDown" size={26} stroke={1.5} /></div>
       <div class="drop-text">
         <div class="drop-title">{t.dropTitle}</div>
         <div class="drop-hint">{t.dropHint}</div>
       </div>
-      <button class="primary">{t.chooseFolder}</button>
+      <button class="primary" onclick={choose} disabled={project.loading}>{t.chooseFolder}</button>
     </section>
+
+    {#if project.error}
+      <div class="error" role="alert">{project.error}</div>
+    {/if}
 
     <div class="cards">
       <section class="card">
@@ -58,7 +62,19 @@
 
     <section class="recent">
       <div class="recent-head">{t.recent}</div>
-      <div class="recent-empty">{t.noRecent}</div>
+      {#each project.recent as p (p.path)}
+        <div class="recent-row">
+          <button class="recent-open" onclick={() => project.open(p.path)}>
+            <span class="recent-name">{p.name}</span>
+            <span class="mono recent-path">{p.path}</span>
+          </button>
+          <button class="recent-x" aria-label={t.remove} title={t.remove} onclick={() => project.forget(p.path)}>
+            <Icon name="close" size={13} />
+          </button>
+        </div>
+      {:else}
+        <div class="recent-empty">{t.noRecent}</div>
+      {/each}
     </section>
   </div>
 </div>
@@ -247,6 +263,72 @@
     padding: 14px;
     font-size: 14px;
     font-weight: 600;
+  }
+
+  .recent-row {
+    display: flex;
+    align-items: center;
+    border-top: 1px solid var(--line);
+    transition: background-color var(--dur-fast);
+  }
+
+  .recent-row:hover {
+    background: var(--surface-2);
+  }
+
+  .recent-open {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+    gap: 14px;
+    align-items: center;
+    height: 46px;
+    padding: 0 14px;
+    border: 0;
+    background: transparent;
+    text-align: left;
+  }
+
+  .recent-name {
+    font-weight: 600;
+  }
+
+  .recent-path {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 11.5px;
+    color: var(--text-muted);
+  }
+
+  .recent-x {
+    display: flex;
+    margin-right: 10px;
+    padding: 6px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-faint);
+    opacity: 0;
+    transition: opacity var(--dur-fast);
+  }
+
+  .recent-row:hover .recent-x {
+    opacity: 1;
+  }
+
+  .recent-x:hover {
+    color: var(--danger);
+  }
+
+  .error {
+    padding: 10px 14px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--danger);
+    background: var(--danger-soft);
+    color: var(--danger-text);
+    user-select: text;
   }
 
   .recent-empty {

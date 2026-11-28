@@ -1,0 +1,400 @@
+<script lang="ts">
+  import { SvelteSet } from "svelte/reactivity";
+  import { fade, fly } from "svelte/transition";
+  import { api, type CommitPlan } from "$lib/api";
+  import { i18n, fmt } from "$lib/i18n/index.svelte";
+  import { project } from "$lib/stores/project.svelte";
+  import { looksSecret } from "$lib/git/checks";
+  import { pickFolder } from "$lib/folders";
+  import FileList from "./FileList.svelte";
+  import CommitPanel from "./CommitPanel.svelte";
+  import Icon from "./Icon.svelte";
+
+  const t = $derived(i18n.t.project);
+
+  const repo = $derived(project.repo!);
+  const files = $derived(project.status?.files ?? []);
+  const branch = $derived(project.status?.branch);
+  const origin = $derived(repo.remotes.find((r) => r.name === "origin") ?? repo.remotes[0]);
+
+  const selected = new SvelteSet<string>();
+  let known = new Set<string>();
+  let busy = $state(false);
+  let notice = $state<{ kind: "ok" | "error"; text: string } | null>(null);
+  let panel: ReturnType<typeof CommitPanel> | undefined = $state();
+
+  // New files start ticked (except secrets); files that vanished drop out of the selection.
+  $effect(() => {
+    const paths = new Set(files.map((f) => f.path));
+    for (const f of files) {
+      if (!known.has(f.path) && !looksSecret(f.path)) selected.add(f.path);
+    }
+    for (const p of [...selected]) if (!paths.has(p)) selected.delete(p);
+    known = paths;
+  });
+
+  async function commit(plans: CommitPlan[], push: boolean) {
+    busy = true;
+    notice = null;
+    try {
+      const done = await api.repoCommit(repo.path, plans);
+      const label = done.length === 1 ? done[0].message : `${done.length} × commit`;
+      notice = {
+        kind: "ok",
+        text: push ? `${label} — push: ${i18n.locale === "ru" ? "скоро" : "coming soon"}` : label,
+      };
+      panel?.reset();
+      await project.refresh();
+    } catch (e) {
+      notice = { kind: "error", text: String(e) };
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function changeFolder() {
+    const path = await pickFolder();
+    if (path) await project.open(path);
+  }
+
+  function remoteLabel(url: string) {
+    return url.replace(/^https?:\/\//, "").replace(/^git@([^:]+):/, "$1/").replace(/\.git$/, "");
+  }
+</script>
+
+<div class="view">
+  <nav class="side" aria-label={t.recent}>
+    <div class="side-title">{t.recent}</div>
+    {#each project.recent as p (p.path)}
+      <button class="proj" class:active={p.path === repo.path} onclick={() => project.open(p.path)} title={p.path}>
+        <span class="dot" class:changed={p.path === repo.path && files.length > 0}></span>
+        <span class="proj-name">{p.name}</span>
+        {#if p.path === repo.path && files.length > 0}
+          <span class="mono badge">{files.length}</span>
+        {/if}
+      </button>
+    {/each}
+    <div class="grow"></div>
+    <button class="proj" onclick={changeFolder}><Icon name="folder" />{t.openFolder}</button>
+    <button class="proj" onclick={() => project.close()}><Icon name="download" />{t.cloneRepo}</button>
+  </nav>
+
+  <main class="main">
+    <header class="head">
+      <div class="who">
+        <div class="name-row">
+          <h1>{repo.name}</h1>
+          {#if branch?.head}
+            <span class="pill mono"><Icon name="branch" size={12} />{branch.head}</span>
+          {/if}
+          {#if branch?.unborn}
+            <span class="pill muted">{t.unborn}</span>
+          {/if}
+        </div>
+        <div class="paths">
+          <span class="mono">{repo.path}</span>
+          {#if origin}
+            <span class="link">{remoteLabel(origin.url)}</span>
+          {:else if repo.isRepo}
+            <span>{t.noRemote}</span>
+          {/if}
+        </div>
+      </div>
+      <button class="ghost" onclick={() => project.refresh()} disabled={!repo.isRepo}>
+        <Icon name="sync" />{t.refresh}
+      </button>
+      <button class="ghost" onclick={changeFolder}><Icon name="folder" />{t.changeFolder}</button>
+    </header>
+
+    {#if notice}
+      <div class="notice {notice.kind}" transition:fly={{ y: -6, duration: 200 }}>
+        <Icon name={notice.kind === "ok" ? "check" : "warning"} />
+        <span>{notice.text}</span>
+        <button class="x" aria-label="×" onclick={() => (notice = null)}><Icon name="close" size={13} /></button>
+      </div>
+    {/if}
+
+    {#if !repo.isRepo}
+      <section class="init" in:fade={{ duration: 200 }}>
+        <div class="init-icon"><Icon name="branch" size={24} stroke={1.5} /></div>
+        {#if repo.parentRepo}
+          <h2>{t.parentTitle}</h2>
+          <p>{fmt(t.parentHint, { path: repo.parentRepo })}</p>
+          <div class="row">
+            <button class="primary" onclick={() => project.open(repo.parentRepo!)}>{t.openParent}</button>
+            <button class="ghost" onclick={() => project.initRepo()}>{t.initHere}</button>
+          </div>
+        {:else}
+          <h2>{t.notRepoTitle}</h2>
+          <p>{t.notRepoHint}</p>
+          <button class="primary" onclick={() => project.initRepo()} disabled={project.loading}>{t.initGit}</button>
+        {/if}
+      </section>
+    {:else}
+      <div class="work">
+        <FileList {files} {selected} />
+        <CommitPanel bind:this={panel} {files} {selected} {busy} oncommit={commit} />
+      </div>
+    {/if}
+  </main>
+</div>
+
+<style>
+  .view {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+  }
+
+  .side {
+    width: 236px;
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 14px 10px;
+    background: var(--bg-sunken);
+    border-right: 1px solid var(--line);
+    overflow: auto;
+  }
+
+  .side-title {
+    padding: 4px 10px 8px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-faint);
+  }
+
+  .proj {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 9px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-2);
+    text-align: left;
+    transition: background-color var(--dur-fast);
+  }
+
+  .proj:hover {
+    background: var(--surface-2);
+  }
+
+  .proj.active {
+    background: var(--selected);
+    color: var(--text);
+  }
+
+  .proj-name {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .dot {
+    width: 8px;
+    height: 8px;
+    flex: none;
+    border-radius: 50%;
+    background: var(--success);
+  }
+
+  .dot.changed {
+    background: var(--danger);
+  }
+
+  .badge {
+    padding: 1px 7px;
+    font-size: 11px;
+    border-radius: var(--radius-pill);
+    background: var(--accent-soft);
+    color: var(--accent-text);
+  }
+
+  .grow {
+    flex: 1;
+  }
+
+  .main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 20px 22px;
+  }
+
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .who {
+    flex: 1 1 320px;
+    min-width: 0;
+  }
+
+  .name-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 9px;
+    font-size: 11.5px;
+    border-radius: var(--radius-pill);
+    color: var(--text-2);
+    background: var(--surface-2);
+    border: 1px solid var(--line-strong);
+  }
+
+  .pill.muted {
+    color: var(--text-faint);
+  }
+
+  .paths {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin-top: 6px;
+    font-size: 12.5px;
+    color: var(--text-muted);
+  }
+
+  .link {
+    color: var(--accent-text);
+  }
+
+  .ghost {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--text-2);
+    transition: border-color var(--dur-fast);
+  }
+
+  .ghost:hover:not(:disabled) {
+    border-color: var(--line-focus);
+  }
+
+  .ghost:disabled {
+    opacity: 0.5;
+  }
+
+  .notice {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+  }
+
+  .notice.ok :global(svg) {
+    color: var(--success);
+  }
+
+  .notice.error {
+    border-color: var(--danger);
+    background: var(--danger-soft);
+    color: var(--danger-text);
+  }
+
+  .notice span {
+    flex: 1;
+    user-select: text;
+  }
+
+  .x {
+    display: flex;
+    border: 0;
+    background: transparent;
+    color: var(--text-faint);
+  }
+
+  .init {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    text-align: center;
+    padding: 40px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+  }
+
+  .init-icon {
+    width: 52px;
+    height: 52px;
+    display: grid;
+    place-items: center;
+    border-radius: 14px;
+    background: var(--accent-soft);
+    color: var(--accent-text);
+  }
+
+  .init h2 {
+    margin: 6px 0 0;
+    font-size: 18px;
+  }
+
+  .init p {
+    max-width: 460px;
+    margin: 0 0 8px;
+    color: var(--text-muted);
+  }
+
+  .row {
+    display: flex;
+    gap: 10px;
+  }
+
+  .primary {
+    padding: 11px 18px;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: var(--accent);
+    color: var(--on-accent);
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .primary:hover {
+    background: var(--accent-hover);
+  }
+
+  .work {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+  }
+</style>
