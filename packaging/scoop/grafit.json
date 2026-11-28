@@ -1,0 +1,43 @@
+{
+    "version": "0.3.0",
+    "description": "Fast desktop client for Git, GitHub, GitLab and Gitea",
+    "homepage": "https://github.com/ZeroDaylight0/github-GUI",
+    "license": "MIT",
+    "notes": "Grafit uses the Git you have installed. Get it with: scoop install git",
+    "suggest": {
+        "Git": "git"
+    },
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/ZeroDaylight0/github-GUI/releases/download/v0.3.0/grafit-v0.3.0-windows-x64-portable.exe#/grafit.exe",
+            "hash": "657d93539831f18353a9d96db4d890efad8aa0e00da179cad6b813a402fa47fa"
+        },
+        "32bit": {
+            "url": "https://github.com/ZeroDaylight0/github-GUI/releases/download/v0.3.0/grafit-v0.3.0-windows-x86-portable.exe#/grafit.exe",
+            "hash": "9a205eb56f662cba22a0418e0dd08e1d3e0e895cc4a6897f3f430a5b3de89468"
+        }
+    },
+    "bin": "grafit.exe",
+    "shortcuts": [
+        [
+            "grafit.exe",
+            "Grafit"
+        ]
+    ],
+    "checkver": {
+        "github": "https://github.com/ZeroDaylight0/github-GUI"
+    },
+    "autoupdate": {
+        "architecture": {
+            "64bit": {
+                "url": "https://github.com/ZeroDaylight0/github-GUI/releases/download/v$version/grafit-v$version-windows-x64-portable.exe#/grafit.exe"
+            },
+            "32bit": {
+                "url": "https://github.com/ZeroDaylight0/github-GUI/releases/download/v$version/grafit-v$version-windows-x86-portable.exe#/grafit.exe"
+            }
+        },
+        "hash": {
+            "url": "https://github.com/ZeroDaylight0/github-GUI/releases/download/v$version/grafit-v$version-SHA256SUMS.txt"
+        }
+    }
+}
