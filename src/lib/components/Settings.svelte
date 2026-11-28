@@ -5,23 +5,42 @@
   import { openUrl } from "@tauri-apps/plugin-opener";
   import { api, isTauri, type GitBinary } from "$lib/api";
   import { i18n } from "$lib/i18n/index.svelte";
-  import { settings, type ThemePref } from "$lib/stores/settings.svelte";
+  import { settings, defaultTemplates, type ThemePref } from "$lib/stores/settings.svelte";
   import { ui } from "$lib/stores/ui.svelte";
-  import Icon from "./Icon.svelte";
+  import { project } from "$lib/stores/project.svelte";
+  import { accentPresets, backgroundPresets } from "$lib/theme/appearance";
+  import Icon, { type IconName } from "./Icon.svelte";
+  import Row from "./settings/Row.svelte";
+  import Switch from "./settings/Switch.svelte";
+  import Segmented from "./settings/Segmented.svelte";
+  import Slider from "./settings/Slider.svelte";
+  import ColorChoice from "./settings/ColorChoice.svelte";
+  import HotkeyList from "./settings/HotkeyList.svelte";
 
-  type Section = "general" | "appearance" | "git" | "notifications" | "about";
+  type Section = "general" | "appearance" | "hotkeys" | "gitCommits" | "notifications" | "about";
 
   const t = $derived(i18n.t.settings);
+  const a = $derived(settings.appearance);
   let section = $state<Section>("general");
   let git = $state<GitBinary | null>(null);
   let version = $state("0.1.0");
+  let newTemplate = $state("");
+  let message = $state<{ ok: boolean; text: string } | null>(null);
+  let imageInput: HTMLInputElement | undefined = $state();
+  let themeInput: HTMLInputElement | undefined = $state();
 
-  const sections: Section[] = ["general", "appearance", "git", "notifications", "about"];
+  const sections: { id: Section; icon: IconName }[] = [
+    { id: "general", icon: "settings" },
+    { id: "appearance", icon: "sun" },
+    { id: "hotkeys", icon: "keyboard" },
+    { id: "gitCommits", icon: "branch" },
+    { id: "notifications", icon: "bell" },
+    { id: "about", icon: "info" },
+  ];
 
   onMount(async () => {
-    if (!isTauri) return;
     git = await api.gitInfo();
-    version = await getVersion();
+    if (isTauri) version = await getVersion();
   });
 
   const themes: { id: ThemePref; label: () => string }[] = [
@@ -29,6 +48,52 @@
     { id: "light", label: () => t.themeLight },
     { id: "system", label: () => t.themeSystem },
   ];
+
+  const pct = (v: number) => `${Math.round(v * 100)}%`;
+
+  /** Scales the picture down before storing it: a 4K wallpaper would not fit in storage. */
+  async function pickImage(file: File) {
+    const url = URL.createObjectURL(file);
+    try {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      const max = 2560;
+      const k = Math.min(1, max / Math.max(img.width, img.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(img.width * k);
+      canvas.height = Math.round(img.height * k);
+      canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
+      settings.setAppearance({ backgroundImage: canvas.toDataURL("image/jpeg", 0.85) });
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  function exportTheme() {
+    const blob = new Blob([settings.exportTheme()], { type: "application/json" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = "grafit-theme.json";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }
+
+  async function importTheme(file: File) {
+    try {
+      settings.importTheme(await file.text());
+      message = { ok: true, text: t.imported };
+    } catch {
+      message = { ok: false, text: t.importFailed };
+    }
+  }
+
+  function addTemplate() {
+    const v = newTemplate.trim().replace(/:$/, "");
+    if (!v || settings.templates.includes(v)) return;
+    settings.update("templates", [...settings.templates, v]);
+    newTemplate = "";
+  }
 
   const REPO = "https://github.com/ZeroDaylight0/github-GUI";
 </script>
@@ -39,8 +104,10 @@
       <span class="flip"><Icon name="chevronRight" size={14} /></span>{t.back}
     </button>
     <div class="nav-title">{t.title}</div>
-    {#each sections as s (s)}
-      <button class="nav-item" class:active={section === s} onclick={() => (section = s)}>{t[s]}</button>
+    {#each sections as s (s.id)}
+      <button class="nav-item" class:active={section === s.id} onclick={() => (section = s.id)}>
+        <Icon name={s.icon} size={15} />{t[s.id]}
+      </button>
     {/each}
   </nav>
 
@@ -50,32 +117,43 @@
         <h1>{t[section]}</h1>
 
         {#if section === "general"}
-          <div class="row">
-            <div class="label"><div>{t.language}</div><div class="hint">{t.languageHint}</div></div>
-            <div class="seg">
-              <button class:on={i18n.locale === "ru"} onclick={() => settings.setLocale("ru")}>Русский</button>
-              <button class:on={i18n.locale === "en"} onclick={() => settings.setLocale("en")}>English</button>
-            </div>
-          </div>
-          <div class="row">
-            <div class="label"><div>{t.mode}</div><div class="hint">{t.modeHint}</div></div>
-            <div class="seg">
-              <button class:on={settings.mode === "simple"} onclick={() => settings.setMode("simple")}>{i18n.t.mode.simple}</button>
-              <button class:on={settings.mode === "advanced"} onclick={() => settings.setMode("advanced")}>{i18n.t.mode.advanced}</button>
-            </div>
-          </div>
-          <div class="row">
-            <div class="label"><div>{t.closeToTray}</div><div class="hint">{t.closeToTrayHint}</div></div>
-            <button
-              class="switch"
-              class:on={settings.closeToTray}
-              role="switch"
-              aria-checked={settings.closeToTray}
-              aria-label={t.closeToTray}
-              onclick={() => settings.setCloseToTray(!settings.closeToTray)}
-            ><span></span></button>
-          </div>
+          <Row label={t.language} hint={t.languageHint}>
+            <Segmented
+              label={t.language}
+              value={i18n.locale}
+              options={[
+                { value: "ru", label: "Русский" },
+                { value: "en", label: "English" },
+              ]}
+              onchange={(v) => settings.setLocale(v)}
+            />
+          </Row>
+          <Row label={t.mode} hint={t.modeHint}>
+            <Segmented
+              label={t.mode}
+              value={settings.mode}
+              options={[
+                { value: "simple", label: i18n.t.mode.simple },
+                { value: "advanced", label: i18n.t.mode.advanced },
+              ]}
+              onchange={(v) => settings.setMode(v)}
+            />
+          </Row>
+          <Row label={t.showHints} hint={t.showHintsHint}>
+            <Switch label={t.showHints} checked={settings.showHints} onchange={(v) => settings.update("showHints", v)} />
+          </Row>
+          <Row label={t.closeToTray} hint={t.closeToTrayHint}>
+            <Switch label={t.closeToTray} checked={settings.closeToTray} onchange={(v) => settings.update("closeToTray", v)} />
+          </Row>
+          <Row label={t.confirmDangerous} hint={t.confirmDangerousHint}>
+            <Switch
+              label={t.confirmDangerous}
+              checked={settings.confirmDangerous}
+              onchange={(v) => settings.update("confirmDangerous", v)}
+            />
+          </Row>
         {:else if section === "appearance"}
+          <h2>{t.theme}</h2>
           <div class="themes">
             {#each themes as th (th.id)}
               <button class="theme" class:active={settings.theme === th.id} onclick={() => settings.setTheme(th.id)}>
@@ -89,23 +167,184 @@
                   <rect width="200" height="12" fill="rgb(127 110 160 / 0.2)" />
                   <rect y="12" width="52" height="84" fill="rgb(127 110 160 / 0.12)" />
                   <rect x="68" y="22" width="116" height="40" rx="5" fill="rgb(127 110 160 / 0.25)" />
-                  <rect x="124" y="74" width="60" height="12" rx="4" fill={th.id === "light" ? "#5b2bc9" : "#7b4cf5"} />
+                  <rect x="124" y="74" width="60" height="12" rx="4" fill={a.accent ?? (th.id === "light" ? "#5b2bc9" : "#7b4cf5")} />
                 </svg>
                 <span class="theme-name">{th.label()}</span>
               </button>
             {/each}
           </div>
-          <p class="soon">{t.customizeSoon}</p>
-        {:else if section === "git"}
+
+          <h2>{t.accent}</h2>
+          <Row label={t.accent} hint={t.accentHint}>
+            <ColorChoice
+              label={t.accent}
+              value={a.accent}
+              presets={accentPresets.map((p) => p.color)}
+              themeLabel={t.themeColor}
+              customLabel={t.custom}
+              onchange={(v) => settings.setAppearance({ accent: v })}
+            />
+          </Row>
+          <Row label={t.danger} hint={t.dangerHint}>
+            <ColorChoice
+              label={t.danger}
+              value={a.danger}
+              presets={["#f0475a", "#ff6b3d", "#e5a13a", "#d63384"]}
+              themeLabel={t.themeColor}
+              customLabel={t.custom}
+              onchange={(v) => settings.setAppearance({ danger: v })}
+            />
+          </Row>
+          <Row label={t.background} hint={t.backgroundHint}>
+            <ColorChoice
+              label={t.background}
+              value={a.background}
+              presets={backgroundPresets[settings.resolvedTheme]}
+              themeLabel={t.themeColor}
+              customLabel={t.custom}
+              onchange={(v) => settings.setAppearance({ background: v })}
+            />
+          </Row>
+
+          <h2>{t.image}</h2>
+          <Row label={t.image} hint={t.imageHint}>
+            {#if a.backgroundImage}
+              <img class="thumb" src={a.backgroundImage} alt="" />
+              <button class="btn" onclick={() => settings.setAppearance({ backgroundImage: null })}>{t.removeImage}</button>
+            {/if}
+            <button class="btn" onclick={() => imageInput?.click()}>{t.chooseImage}</button>
+            <input
+              bind:this={imageInput}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              hidden
+              onchange={(e) => {
+                const f = (e.currentTarget as HTMLInputElement).files?.[0];
+                if (f) pickImage(f);
+              }}
+            />
+          </Row>
+          {#if a.backgroundImage}
+            <Row label={t.imageOpacity}>
+              <Slider label={t.imageOpacity} value={a.imageOpacity} min={0.05} max={1} step={0.05} format={pct} onchange={(v) => settings.setAppearance({ imageOpacity: v })} />
+            </Row>
+            <Row label={t.imageBlur}>
+              <Slider label={t.imageBlur} value={a.imageBlur} min={0} max={30} format={(v) => `${v} px`} onchange={(v) => settings.setAppearance({ imageBlur: v })} />
+            </Row>
+            <Row label={t.panelOpacity}>
+              <Slider label={t.panelOpacity} value={a.panelOpacity} min={0.4} max={1} step={0.02} format={pct} onchange={(v) => settings.setAppearance({ panelOpacity: v })} />
+            </Row>
+          {/if}
+
+          <h2>{t.font}</h2>
+          <Row label={t.scale}>
+            <Slider label={t.scale} value={a.scale} min={0.8} max={1.4} step={0.05} format={pct} onchange={(v) => settings.setAppearance({ scale: v })} />
+          </Row>
+          <Row label={t.fontSize}>
+            <Slider label={t.fontSize} value={a.fontSize} min={11} max={17} format={(v) => `${v} px`} onchange={(v) => settings.setAppearance({ fontSize: v })} />
+          </Row>
+          <Row label={t.font}>
+            <Segmented label={t.font} value={a.font} options={[{ value: "onest", label: "Onest" }, { value: "system", label: t.fontSystem }]} onchange={(v) => settings.setAppearance({ font: v })} />
+          </Row>
+          <Row label={t.mono}>
+            <Segmented label={t.mono} value={a.mono} options={[{ value: "jetbrains", label: "JetBrains Mono" }, { value: "system", label: t.fontSystem }]} onchange={(v) => settings.setAppearance({ mono: v })} />
+          </Row>
+          <Row label={t.radius}>
+            <Slider label={t.radius} value={a.radius} min={0} max={2} step={0.1} format={pct} onchange={(v) => settings.setAppearance({ radius: v })} />
+          </Row>
+          <Row label={t.density}>
+            <Segmented
+              label={t.density}
+              value={a.density}
+              options={[
+                { value: "comfortable", label: t.densityComfortable },
+                { value: "compact", label: t.densityCompact },
+              ]}
+              onchange={(v) => settings.setAppearance({ density: v })}
+            />
+          </Row>
+          <Row label={t.motion}>
+            <Segmented
+              label={t.motion}
+              value={a.motion}
+              options={[
+                { value: "full", label: t.motionFull },
+                { value: "reduced", label: t.motionReduced },
+                { value: "off", label: t.motionOff },
+              ]}
+              onchange={(v) => settings.setAppearance({ motion: v })}
+            />
+          </Row>
+
+          <div class="actions">
+            <button class="btn" onclick={exportTheme}>{t.exportTheme}</button>
+            <button class="btn" onclick={() => themeInput?.click()}>{t.importTheme}</button>
+            <input
+              bind:this={themeInput}
+              type="file"
+              accept="application/json,.json"
+              hidden
+              onchange={(e) => {
+                const f = (e.currentTarget as HTMLInputElement).files?.[0];
+                if (f) importTheme(f);
+              }}
+            />
+            <span class="grow"></span>
+            <button class="btn danger" onclick={() => settings.resetAppearance()}>{t.resetAppearance}</button>
+          </div>
+          {#if message}<p class="msg" class:bad={!message.ok}>{message.text}</p>{/if}
+        {:else if section === "hotkeys"}
+          <HotkeyList />
+        {:else if section === "gitCommits"}
+          <Row label={t.defaultBranch} hint={t.defaultBranchHint}>
+            <input
+              class="text mono"
+              value={settings.defaultBranch}
+              aria-label={t.defaultBranch}
+              onchange={(e) => {
+                const v = (e.currentTarget as HTMLInputElement).value.trim();
+                if (v) settings.update("defaultBranch", v);
+              }}
+            />
+          </Row>
+          <Row label={t.autoRefresh} hint={t.autoRefreshHint}>
+            <Switch label={t.autoRefresh} checked={settings.autoRefresh} onchange={(v) => (settings.update("autoRefresh", v), project.rewatch())} />
+          </Row>
+          <Row label={t.showUnchanged} hint={t.showUnchangedHint}>
+            <Switch label={t.showUnchanged} checked={settings.showUnchanged} onchange={(v) => settings.update("showUnchanged", v)} />
+          </Row>
+          <Row label={t.commitMode}>
+            <Segmented
+              label={t.commitMode}
+              value={settings.commitMode}
+              options={[
+                { value: "single", label: i18n.t.commit.single },
+                { value: "split", label: i18n.t.commit.split },
+              ]}
+              onchange={(v) => settings.update("commitMode", v)}
+            />
+          </Row>
+          <Row label={t.templates} hint={t.templatesHint} wide>
+            <div class="tpls">
+              {#each settings.templates as tpl (tpl)}
+                <span class="tpl mono">
+                  {tpl}
+                  <button aria-label="×" onclick={() => settings.update("templates", settings.templates.filter((x) => x !== tpl))}>
+                    <Icon name="close" size={11} />
+                  </button>
+                </span>
+              {/each}
+              <form class="add" onsubmit={(e) => (e.preventDefault(), addTemplate())}>
+                <input class="text mono small" placeholder={t.addTemplate} bind:value={newTemplate} aria-label={t.addTemplate} />
+                <button class="btn" disabled={!newTemplate.trim()}>{t.add}</button>
+              </form>
+              <button class="link" onclick={() => settings.update("templates", [...defaultTemplates])}>{t.resetHotkeys}</button>
+            </div>
+          </Row>
+          <h2>Git</h2>
           {#if git}
-            <div class="row">
-              <div class="label">{t.gitFound}</div>
-              <span class="mono value">{git.version}</span>
-            </div>
-            <div class="row">
-              <div class="label">{t.gitPath}</div>
-              <span class="mono value path">{git.path}</span>
-            </div>
+            <Row label={t.gitFound}><span class="mono value">{git.version}</span></Row>
+            <Row label={t.gitPath}><span class="mono value path">{git.path}</span></Row>
           {:else}
             <p class="soon">{t.gitMissing}</p>
           {/if}
@@ -114,14 +353,10 @@
         {:else}
           <div class="about">
             <div class="about-name">Grafit</div>
-            <div class="row">
-              <div class="label">{t.version}</div>
-              <span class="mono value">{version}</span>
-            </div>
-            <div class="row">
-              <div class="label">{t.license}</div>
+            <Row label={t.version}><span class="mono value">{version}</span></Row>
+            <Row label={t.license}>
               <button class="link" onclick={() => isTauri && openUrl(REPO)}>{t.source}</button>
-            </div>
+            </Row>
           </div>
         {/if}
       </div>
@@ -133,6 +368,7 @@
   .settings {
     flex: 1;
     min-width: 0;
+    min-height: 0;
     display: flex;
   }
 
@@ -179,13 +415,20 @@
   }
 
   .nav-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
     padding: 9px 12px;
     border: 0;
-    border-radius: 8px;
+    border-radius: var(--radius-sm);
     background: transparent;
     color: var(--text-2);
     text-align: left;
     transition: background-color var(--dur-fast);
+  }
+
+  .nav-item :global(svg) {
+    color: var(--text-faint);
   }
 
   .nav-item:hover {
@@ -198,107 +441,43 @@
     font-weight: 600;
   }
 
+  .nav-item.active :global(svg) {
+    color: var(--accent-text);
+  }
+
   .content {
     flex: 1;
     min-width: 0;
     overflow: auto;
-    padding: 28px 32px;
+    padding: 28px 32px 48px;
   }
 
   .pane {
-    max-width: 720px;
+    max-width: 760px;
     display: flex;
     flex-direction: column;
-    gap: 4px;
   }
 
   h1 {
-    margin: 0 0 14px;
-    font-size: 22px;
+    margin: 0 0 8px;
+    font-size: 1.7em;
     font-weight: 700;
   }
 
-  .row {
-    display: flex;
-    align-items: center;
-    gap: 20px;
-    padding: 14px 0;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .label {
-    flex: 1;
-    min-width: 0;
-    color: var(--text);
-  }
-
-  .hint {
-    margin-top: 2px;
-    font-size: 12px;
-    color: var(--text-faint);
-  }
-
-  .seg {
-    display: flex;
-    padding: 2px;
-    background: var(--surface-2);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-  }
-
-  .seg button {
-    padding: 6px 14px;
-    border: 0;
-    border-radius: 6px;
-    background: transparent;
-    color: var(--text-muted);
-    font-size: 12.5px;
-    transition:
-      background-color var(--dur-med) var(--ease-out),
-      color var(--dur-med);
-  }
-
-  .seg button.on {
-    background: var(--accent);
-    color: var(--on-accent);
+  h2 {
+    margin: 26px 0 4px;
+    font-size: 0.85em;
     font-weight: 600;
-  }
-
-  .switch {
-    position: relative;
-    width: 40px;
-    height: 22px;
-    flex: none;
-    padding: 0;
-    border: 0;
-    border-radius: 999px;
-    background: var(--line-strong);
-    transition: background-color var(--dur-med) var(--ease-out);
-  }
-
-  .switch span {
-    position: absolute;
-    top: 3px;
-    left: 3px;
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    background: #fff;
-    transition: transform var(--dur-med) var(--ease-out);
-  }
-
-  .switch.on {
-    background: var(--accent);
-  }
-
-  .switch.on span {
-    transform: translateX(18px);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-faint);
   }
 
   .themes {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 14px;
+    margin-top: 10px;
   }
 
   .theme {
@@ -332,7 +511,111 @@
     display: block;
     width: 100%;
     height: 96px;
-    border-radius: 8px;
+    border-radius: var(--radius-sm);
+  }
+
+  .thumb {
+    width: 64px;
+    height: 40px;
+    object-fit: cover;
+    border-radius: 6px;
+    border: 1px solid var(--line-strong);
+  }
+
+  .btn {
+    padding: 7px 14px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--text-2);
+    transition: border-color var(--dur-fast);
+  }
+
+  .btn:hover:not(:disabled) {
+    border-color: var(--line-focus);
+  }
+
+  .btn:disabled {
+    opacity: 0.5;
+  }
+
+  .btn.danger:hover {
+    border-color: var(--danger);
+    color: var(--danger-text);
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 24px;
+  }
+
+  .grow {
+    flex: 1;
+  }
+
+  .msg {
+    color: var(--success);
+  }
+
+  .msg.bad {
+    color: var(--danger-text);
+  }
+
+  .text {
+    height: 34px;
+    width: 200px;
+    padding: 0 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    background: var(--bg-sunken);
+    color: var(--text);
+    outline: 0;
+  }
+
+  .text:focus {
+    border-color: var(--accent);
+  }
+
+  .text.small {
+    width: 150px;
+  }
+
+  .tpls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .tpl {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 6px 4px 10px;
+    font-size: 0.9em;
+    border: 1px solid var(--line-strong);
+    border-radius: 6px;
+    background: var(--surface-2);
+  }
+
+  .tpl button {
+    display: flex;
+    padding: 2px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--text-faint);
+  }
+
+  .tpl button:hover {
+    color: var(--danger);
+  }
+
+  .add {
+    display: flex;
+    gap: 6px;
   }
 
   .soon {
@@ -346,11 +629,11 @@
 
   .value {
     color: var(--text-2);
-    font-size: 12px;
+    font-size: 0.92em;
   }
 
   .path {
-    max-width: 60%;
+    max-width: 420px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -358,17 +641,16 @@
   }
 
   .about-name {
-    font-size: 28px;
+    font-size: 2em;
     font-weight: 700;
     letter-spacing: -0.02em;
-    margin-bottom: 6px;
   }
 
   .link {
+    padding: 0;
     border: 0;
     background: transparent;
     color: var(--accent-text);
-    padding: 0;
   }
 
   .link:hover {
