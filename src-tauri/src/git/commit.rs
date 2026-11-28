@@ -11,6 +11,12 @@ pub struct CommitPlan {
     pub message: String,
     pub description: Option<String>,
     pub files: Vec<String>,
+    /// Replace the last commit instead of adding a new one.
+    #[serde(default)]
+    pub amend: bool,
+    /// Commit exactly what is staged (hunks staged in the diff view) and ignore `files`.
+    #[serde(default)]
+    pub staged_only: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -37,7 +43,28 @@ pub fn commit_one(repo: &Path, plan: &CommitPlan) -> Result<CommitResult> {
     if message.is_empty() {
         return Err(Error::Other("Commit message is empty".into()));
     }
-    if plan.files.is_empty() {
+    if plan.staged_only {
+        let mut args = vec!["commit", "-m", message];
+        let description = plan.description.as_deref().map(str::trim).unwrap_or("");
+        if !description.is_empty() {
+            args.extend(["-m", description]);
+        }
+        if plan.amend {
+            args.push("--amend");
+        }
+        run(repo, &args)?;
+        let oid = run(repo, &["rev-parse", "HEAD"])?.trim().to_string();
+        let n = run(repo, &["show", "--name-only", "--format=", "HEAD"])?
+            .lines()
+            .filter(|l| !l.is_empty())
+            .count();
+        return Ok(CommitResult {
+            oid,
+            message: message.to_string(),
+            files: n,
+        });
+    }
+    if plan.files.is_empty() && !plan.amend {
         return Err(Error::Other("No files selected for the commit".into()));
     }
 
@@ -53,8 +80,17 @@ pub fn commit_one(repo: &Path, plan: &CommitPlan) -> Result<CommitResult> {
     if !description.is_empty() {
         args.extend(["-m", description]);
     }
-    args.extend(["--pathspec-from-file=-", "--pathspec-file-nul"]);
-    run_with_stdin(repo, &args, &spec)?;
+    if plan.amend {
+        args.push("--amend");
+    }
+    if plan.files.is_empty() {
+        // Amend only the message.
+        args.push("--only");
+        run(repo, &args)?;
+    } else {
+        args.extend(["--pathspec-from-file=-", "--pathspec-file-nul"]);
+        run_with_stdin(repo, &args, &spec)?;
+    }
 
     let oid = run(repo, &["rev-parse", "HEAD"])?.trim().to_string();
     Ok(CommitResult {
@@ -99,6 +135,8 @@ mod tests {
 
     fn plan(message: &str, files: &[&str]) -> CommitPlan {
         CommitPlan {
+            amend: false,
+            staged_only: false,
             message: message.into(),
             description: None,
             files: files.iter().map(|s| s.to_string()).collect(),
