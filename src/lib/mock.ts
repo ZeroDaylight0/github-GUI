@@ -3,6 +3,8 @@
  * It lets the interface be developed, tested and screenshotted without a real repository.
  */
 import type {
+  CommandEntry,
+  Stash,
   Branch,
   Commit,
   CommitFile,
@@ -68,6 +70,15 @@ export const mock = {
     changes = changes.filter((c) => !done.has(c.path));
     return plans.map((p) => ({ oid: (head++).toString(16).padStart(7, "0"), message: p.message, files: p.files.length }));
   },
+  repoStashes: async (): Promise<Stash[]> => [
+    { name: "stash@{0}", message: "On feature/payments: WIP тесты платежей", time: now - 5_400 },
+  ],
+  gitCommandLog: async (): Promise<CommandEntry[]> => [
+    { id: 1, at: Date.now() - 4000, dir: DEMO_PATH, command: "git status --porcelain=v2 --branch -z --untracked-files=all", millis: 21, ok: true, error: null },
+    { id: 2, at: Date.now() - 3000, dir: DEMO_PATH, command: "git ls-files -z --cached --others --exclude-standard", millis: 9, ok: true, error: null },
+    { id: 3, at: Date.now() - 2000, dir: DEMO_PATH, command: "git log --all --topo-order -n400 --format=…", millis: 38, ok: true, error: null },
+    { id: 4, at: Date.now() - 1000, dir: DEMO_PATH, command: "git for-each-ref refs/heads refs/remotes", millis: 6, ok: true, error: null },
+  ],
   repoLog: async (): Promise<Commit[]> => history,
   repoBranches: async (): Promise<Branch[]> => branches,
   branchCheckout: async (_p: string, name: string) => {

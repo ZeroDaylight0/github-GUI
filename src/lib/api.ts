@@ -102,7 +102,25 @@ export interface Diff {
   binary: boolean;
 }
 
+export interface Stash {
+  name: string;
+  message: string;
+  time: number;
+}
+
+export interface CommandEntry {
+  id: number;
+  at: number;
+  dir: string;
+  command: string;
+  millis: number;
+  ok: boolean;
+  error: string | null;
+}
+
 const real = {
+  repoStashes: (path: string) => invoke<Stash[]>("repo_stashes", { path }),
+  gitCommandLog: () => invoke<CommandEntry[]>("git_command_log"),
   repoCommit: (path: string, plans: CommitPlan[]) =>
     invoke<CommitResult[]>("repo_commit", { path, plans }),
   gitInfo: () => invoke<GitBinary | null>("git_info"),
