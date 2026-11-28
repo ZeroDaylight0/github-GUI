@@ -73,6 +73,9 @@ pub fn run() {
             accounts::account_add,
             accounts::account_remove,
             accounts::account_set_default,
+            accounts::github_client_id,
+            accounts::github_device_start,
+            accounts::github_device_poll,
             watcher::watch_repo,
             watcher::unwatch_repo,
         ])

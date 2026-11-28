@@ -147,7 +147,18 @@ pub async fn account_add(
     host: String,
     token: String,
 ) -> Result<Account> {
-    let host = normalize_host(&host);
+    store_account(&app, &state, provider, &host, &token).await
+}
+
+/// Verifies a token against the server and saves the account (token to the OS keychain).
+async fn store_account(
+    app: &AppHandle,
+    state: &Accounts,
+    provider: Provider,
+    host: &str,
+    token: &str,
+) -> Result<Account> {
+    let host = normalize_host(host);
     if host.is_empty() || host.contains(['/', ' ', '\\']) {
         return Err(Error::Other(format!("Invalid server address: {host}")));
     }
@@ -181,8 +192,135 @@ pub async fn account_add(
         Some(i) => list[i] = account.clone(),
         None => list.push(account.clone()),
     }
-    save(&app, &list)?;
+    save(app, &list)?;
     Ok(account)
+}
+
+/// OAuth app client ID for browser sign-in. Built in at compile time
+/// (`GRAFIT_GITHUB_CLIENT_ID`) or supplied by the user / admin for self-hosted servers.
+pub fn builtin_client_id() -> Option<&'static str> {
+    option_env!("GRAFIT_GITHUB_CLIENT_ID").filter(|s| !s.is_empty())
+}
+
+#[tauri::command]
+pub fn github_client_id() -> Option<String> {
+    builtin_client_id().map(str::to_string)
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeviceCode {
+    pub device_code: String,
+    pub user_code: String,
+    pub verification_uri: String,
+    pub interval: u64,
+    pub expires_in: u64,
+}
+
+fn oauth_client() -> Result<reqwest::Client> {
+    reqwest::Client::builder()
+        .user_agent("Grafit")
+        .timeout(std::time::Duration::from_secs(20))
+        .build()
+        .map_err(|e| Error::Other(e.to_string()))
+}
+
+fn pick_client_id(client_id: Option<String>) -> Result<String> {
+    client_id
+        .filter(|c| !c.trim().is_empty())
+        .map(|c| c.trim().to_string())
+        .or_else(|| builtin_client_id().map(str::to_string))
+        .ok_or_else(|| {
+            Error::Other(
+                "Browser sign-in needs an OAuth app client ID. Enter one in the sign-in dialog, or sign in with a token.".into(),
+            )
+        })
+}
+
+/// Step 1 of the OAuth device flow: GitHub shows a short code the user types in the browser.
+#[tauri::command]
+pub async fn github_device_start(host: String, client_id: Option<String>) -> Result<DeviceCode> {
+    let host = normalize_host(&host);
+    let client_id = pick_client_id(client_id)?;
+    let resp = oauth_client()?
+        .post(format!("https://{host}/login/device/code"))
+        .header("Accept", "application/json")
+        .form(&[
+            ("client_id", client_id.as_str()),
+            ("scope", "repo read:org workflow"),
+        ])
+        .send()
+        .await
+        .map_err(|e| Error::Other(format!("Could not reach {host}: {e}")))?;
+    let v: serde_json::Value = resp.json().await.map_err(|e| Error::Other(e.to_string()))?;
+    if let Some(err) = v["error"].as_str() {
+        let desc = v["error_description"].as_str().unwrap_or(err);
+        return Err(Error::Other(format!("{host}: {desc}")));
+    }
+    Ok(DeviceCode {
+        device_code: v["device_code"].as_str().unwrap_or("").to_string(),
+        user_code: v["user_code"].as_str().unwrap_or("").to_string(),
+        verification_uri: v["verification_uri"]
+            .as_str()
+            .unwrap_or("https://github.com/login/device")
+            .to_string(),
+        interval: v["interval"].as_u64().unwrap_or(5),
+        expires_in: v["expires_in"].as_u64().unwrap_or(900),
+    })
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase", tag = "state")]
+pub enum DevicePoll {
+    Pending { slow_down: bool },
+    Done { account: Account },
+}
+
+/// Step 2: poll until the user approves in the browser, then save the account.
+#[tauri::command]
+pub async fn github_device_poll(
+    app: AppHandle,
+    state: State<'_, Accounts>,
+    host: String,
+    device_code: String,
+    client_id: Option<String>,
+) -> Result<DevicePoll> {
+    let host = normalize_host(&host);
+    let client_id = pick_client_id(client_id)?;
+    let resp = oauth_client()?
+        .post(format!("https://{host}/login/oauth/access_token"))
+        .header("Accept", "application/json")
+        .form(&[
+            ("client_id", client_id.as_str()),
+            ("device_code", device_code.as_str()),
+            ("grant_type", "urn:ietf:params:oauth:grant-type:device_code"),
+        ])
+        .send()
+        .await
+        .map_err(|e| Error::Other(format!("Could not reach {host}: {e}")))?;
+    let v: serde_json::Value = resp.json().await.map_err(|e| Error::Other(e.to_string()))?;
+    match v["error"].as_str() {
+        Some("authorization_pending") => return Ok(DevicePoll::Pending { slow_down: false }),
+        Some("slow_down") => return Ok(DevicePoll::Pending { slow_down: true }),
+        Some("expired_token") => {
+            return Err(Error::Other(
+                "The code expired. Start the sign-in again.".into(),
+            ));
+        }
+        Some("access_denied") => {
+            return Err(Error::Other("Sign-in was cancelled in the browser.".into()));
+        }
+        Some(other) => {
+            let desc = v["error_description"].as_str().unwrap_or(other);
+            return Err(Error::Other(desc.to_string()));
+        }
+        None => {}
+    }
+    let token = v["access_token"]
+        .as_str()
+        .ok_or_else(|| Error::Other("GitHub did not return a token".into()))?;
+    let account = store_account(&app, &state, Provider::Github, &host, token).await?;
+    Ok(DevicePoll::Done { account })
 }
 
 #[tauri::command]
