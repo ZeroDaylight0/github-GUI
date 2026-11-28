@@ -6,7 +6,7 @@
   import { project } from "$lib/stores/project.svelte";
   import { settings } from "$lib/stores/settings.svelte";
   import { toasts } from "$lib/stores/toasts.svelte";
-  import { parseDiff, hunkPatch, hunkStats, type ParsedDiff } from "$lib/git/patch";
+  import { parseDiff, hunkPatch, hunkStats, linesPatch, type ParsedDiff } from "$lib/git/patch";
   import { tip } from "$lib/tooltip";
   import Icon from "./Icon.svelte";
 
@@ -25,6 +25,34 @@
   let parsed = $state<ParsedDiff | null>(null);
   let error = $state<string | null>(null);
   let busy = $state(false);
+  /** Changed lines picked for line-level staging, per hunk: "hunk:line". */
+  let picked = $state<Set<string>>(new Set());
+  let lastPick: { h: number; j: number } | null = null;
+  const pickedIn = (h: number) => {
+    const r = new Set<number>();
+    for (const k of picked) {
+      const [a, b] = k.split(":").map(Number);
+      if (a === h) r.add(b);
+    }
+    return r;
+  };
+
+  function togglePick(h: number, j: number, range: boolean) {
+    if (settings.mode !== "advanced" || !parsed) return;
+    const next = new Set(picked);
+    const lines = parsed.hunks[h].lines;
+    const isChange = (x: number) => lines[x]?.startsWith("+") || lines[x]?.startsWith("-");
+    if (range && lastPick && lastPick.h === h) {
+      const [a, b] = [Math.min(lastPick.j, j), Math.max(lastPick.j, j)];
+      for (let x = a; x <= b; x++) if (isChange(x)) next.add(`${h}:${x}`);
+    } else if (isChange(j)) {
+      const k = `${h}:${j}`;
+      if (next.has(k)) next.delete(k);
+      else next.add(k);
+    }
+    lastPick = { h, j };
+    picked = next;
+  }
 
   async function load(full = false) {
     error = null;
@@ -48,12 +76,16 @@
     if (!parsed) return;
     busy = true;
     try {
-      const patch = hunkPatch(parsed, index);
+      const sel = pickedIn(index);
+      const reverse = action !== "stage";
+      const patch = sel.size ? linesPatch(parsed, index, sel, reverse) : hunkPatch(parsed, index);
       const path = project.repo!.path;
       if (action === "stage") await api.patchApply(path, patch, true, false);
       else if (action === "unstage") await api.patchApply(path, patch, true, true);
       else await api.patchApply(path, patch, false, true);
       toasts.ok(action === "stage" ? t.hunkStaged : action === "unstage" ? t.hunkUnstaged : t.hunkDiscarded);
+      picked = new Set();
+      lastPick = null;
       await project.refresh();
       await load();
     } catch (e) {
@@ -93,8 +125,8 @@
       <span class="mono del">−{stats.del}</span>
       {#if byHunk && settings.mode === "advanced"}
         <div class="seg" role="tablist">
-          <button role="tab" aria-selected={view === "unstaged"} class:on={view === "unstaged"} onclick={() => ((view = "unstaged"), load())}>{t.notStaged}</button>
-          <button role="tab" aria-selected={view === "staged"} class:on={view === "staged"} onclick={() => ((view = "staged"), load())}>{t.staged}</button>
+          <button role="tab" aria-selected={view === "unstaged"} class:on={view === "unstaged"} onclick={() => ((view = "unstaged"), (picked = new Set()), load())}>{t.notStaged}</button>
+          <button role="tab" aria-selected={view === "staged"} class:on={view === "staged"} onclick={() => ((view = "staged"), (picked = new Set()), load())}>{t.staged}</button>
         </div>
       {/if}
       {#if onhistory && change.kind !== "untracked"}
@@ -113,21 +145,23 @@
       {:else if parsed}
         {#each parsed.hunks as h, i (i + h.header)}
           {@const s = hunkStats(h)}
+          {@const sel = pickedIn(i).size}
           <div class="hunk">
             <div class="hunk-head">
               <span class="hh">{h.header}</span>
               <span class="hs">+{s.add} −{s.del}</span>
               {#if settings.mode === "advanced"}
                 {#if view === "unstaged"}
-                  <button class="btn small" disabled={busy} onclick={() => hunkAction(i, "stage")} use:tip={t.stageHunkHint}><Icon name="plus" size={11} />{t.stageHunk}</button>
-                  <button class="btn small" disabled={busy} onclick={() => hunkAction(i, "discard")} use:tip={t.discardHunkHint}><Icon name="undo" size={11} />{t.discardHunk}</button>
+                  <button class="btn small" disabled={busy} onclick={() => hunkAction(i, "stage")} use:tip={t.stageHunkHint}><Icon name="plus" size={11} />{sel ? fmt(t.stageLines, { n: sel }) : t.stageHunk}</button>
+                  <button class="btn small" disabled={busy} onclick={() => hunkAction(i, "discard")} use:tip={t.discardHunkHint}><Icon name="undo" size={11} />{sel ? fmt(t.discardLines, { n: sel }) : t.discardHunk}</button>
                 {:else}
-                  <button class="btn small" disabled={busy} onclick={() => hunkAction(i, "unstage")}><Icon name="close" size={11} />{t.unstageHunk}</button>
+                  <button class="btn small" disabled={busy} onclick={() => hunkAction(i, "unstage")}><Icon name="close" size={11} />{sel ? fmt(t.unstageLines, { n: sel }) : t.unstageHunk}</button>
                 {/if}
               {/if}
             </div>
             {#each numbered(h.header, h.lines) as row, j (j)}
-              <div class="ln {kind(row.l)}"><span class="no">{row.n}</span>{row.l || " "}</div>
+              {@const pickable = settings.mode === "advanced" && (row.l.startsWith("+") || row.l.startsWith("-"))}
+              <div class="ln {kind(row.l)}" class:picked={picked.has(`${i}:${j}`)}>{#if pickable}<button class="no pick" aria-pressed={picked.has(`${i}:${j}`)} aria-label={t.pickLine} onclick={(e) => togglePick(i, j, e.shiftKey)}>{row.n}</button>{:else}<span class="no">{row.n}</span>{/if}{row.l || " "}</div>
             {/each}
           </div>
         {:else}
@@ -141,7 +175,7 @@
       {/if}
     </div>
     {#if byHunk && settings.mode === "advanced"}
-      <p class="foot-note">{fmt(t.hunkFootNote, {})}</p>
+      <p class="foot-note">{t.lineFootNote} {fmt(t.hunkFootNote, {})}</p>
     {/if}
   </div>
 </div>
@@ -272,6 +306,29 @@
   .ln.del {
     background: var(--diff-del-bg);
     color: var(--diff-del-text);
+  }
+
+  .no.pick {
+    height: auto;
+    border: 0;
+    background: transparent;
+    font: inherit;
+    cursor: pointer;
+    position: relative;
+  }
+
+  .no.pick:hover {
+    color: var(--text);
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+  }
+
+  .ln.picked {
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
+
+  .ln.picked .no.pick {
+    color: var(--accent-text);
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
   }
 
   .ln.hunk {

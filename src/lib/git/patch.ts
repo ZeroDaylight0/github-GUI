@@ -35,6 +35,41 @@ export function hunkPatch(diff: ParsedDiff, index: number): string {
   return [...diff.head, h.header, ...h.lines].join("\n") + "\n";
 }
 
+/**
+ * A patch with only some changed lines of one hunk (line-level staging).
+ * `selected` holds indexes into `hunk.lines`. Lines that are not selected are
+ * turned into context or left out, so the patch applies on its own.
+ *
+ * Forward (stage): an unselected `+` line is dropped, an unselected `-` line
+ * stays as context. Reverse (unstage, discard), the patch is applied with `-R`,
+ * so the other way round: an unselected `+` line stays as context and an
+ * unselected `-` line is dropped. Git recounts the header (`--recount`).
+ */
+export function linesPatch(diff: ParsedDiff, index: number, selected: Set<number>, reverse: boolean): string {
+  const h = diff.hunks[index];
+  const out: string[] = [];
+  for (let i = 0; i < h.lines.length; i++) {
+    const l = h.lines[i];
+    const sign = l[0];
+    if ((sign !== "+" && sign !== "-") || selected.has(i)) {
+      out.push(l);
+      continue;
+    }
+    const keepAsContext = reverse ? sign === "+" : sign === "-";
+    if (keepAsContext) out.push(" " + l.slice(1));
+    // A dropped line takes its "\ No newline at end of file" marker with it.
+    else if (h.lines[i + 1]?.startsWith("\\")) i++;
+  }
+  return [...diff.head, h.header, ...out].join("\n") + "\n";
+}
+
+/** Indexes of the changed (`+` / `-`) lines of a hunk. */
+export function changedLines(h: Hunk): number[] {
+  const r: number[] = [];
+  h.lines.forEach((l, i) => (l.startsWith("+") || l.startsWith("-")) && r.push(i));
+  return r;
+}
+
 export function hunkStats(h: Hunk): { add: number; del: number } {
   let add = 0;
   let del = 0;
