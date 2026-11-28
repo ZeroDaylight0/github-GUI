@@ -42,8 +42,17 @@ class Project {
   #refreshing = false;
   #queued = false;
 
+  #lastFetch = 0;
+
   init() {
     this.recent = loadRecent();
+    // Background fetch, like GitHub Desktop: quiet, skipped while offline, busy or hidden.
+    setInterval(() => {
+      const every = settings.autoFetchMinutes * 60_000;
+      if (!every || settings.offline || document.hidden) return;
+      if (!this.repo?.isRepo || !this.repo.remotes.length || this.syncing) return;
+      if (Date.now() - this.#lastFetch >= every) void this.fetch(true);
+    }, 30_000);
     if (isTauri) {
       listen<string>("repo-changed", (e) => {
         if (e.payload === this.repo?.path) this.refresh();
@@ -71,6 +80,7 @@ class Project {
       this.allFiles = [];
       this.remember(this.repo);
       this.watch();
+      this.#lastFetch = Date.now();
       await this.refresh();
       if (settings.fetchOnOpen && this.repo?.isRepo && this.repo.remotes.length) void this.fetch(true);
     } catch (e) {
@@ -90,6 +100,7 @@ class Project {
   async fetch(quiet = false) {
     if (!this.repo?.isRepo || this.syncing) return;
     this.syncing = "fetch";
+    this.#lastFetch = Date.now();
     try {
       await api.repoFetch(this.repo.path);
       if (!quiet) toasts.ok(i18n.t.hub.fetched);

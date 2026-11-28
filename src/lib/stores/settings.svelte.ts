@@ -27,6 +27,8 @@ interface Persisted {
   pullMode: PullPref;
   githubClientId: string;
   fetchOnOpen: boolean;
+  /** Background fetch interval in minutes, 0 turns it off. */
+  autoFetchMinutes: number;
   proxy: string;
   caFile: string;
   offline: boolean;
@@ -67,6 +69,7 @@ class Settings {
   /** OAuth app client ID for browser sign-in; empty uses the one built into Grafit. */
   githubClientId = $state("");
   fetchOnOpen = $state(true);
+  autoFetchMinutes = $state(15);
   proxy = $state("");
   caFile = $state("");
   offline = $state(false);
@@ -98,6 +101,7 @@ class Settings {
     this.pullMode = saved.pullMode ?? "ffOnly";
     this.githubClientId = saved.githubClientId ?? "";
     this.fetchOnOpen = saved.fetchOnOpen ?? true;
+    this.autoFetchMinutes = saved.autoFetchMinutes ?? 15;
     this.proxy = saved.proxy ?? "";
     this.caFile = saved.caFile ?? "";
     this.offline = saved.offline ?? false;
@@ -154,7 +158,7 @@ class Settings {
   /** Values from the administrator's policy file win over the user's and cannot be changed. */
   applyPolicy(policy: Record<string, unknown> | null) {
     if (!policy) return;
-    const allowed = ["offline", "proxy", "caFile", "checkUpdates", "defaultBranch", "fetchOnOpen", "ticketUrl", "confirmDangerous"];
+    const allowed = ["offline", "proxy", "caFile", "checkUpdates", "defaultBranch", "fetchOnOpen", "autoFetchMinutes", "ticketUrl", "confirmDangerous"];
     const locked: string[] = [];
     for (const key of allowed) {
       if (key in policy) {
@@ -229,6 +233,7 @@ class Settings {
       pullMode: this.pullMode,
       githubClientId: this.githubClientId,
       fetchOnOpen: this.fetchOnOpen,
+      autoFetchMinutes: this.autoFetchMinutes,
       proxy: this.proxy,
       caFile: this.caFile,
       offline: this.offline,

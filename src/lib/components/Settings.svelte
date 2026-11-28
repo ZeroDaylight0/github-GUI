@@ -3,7 +3,7 @@
   import { fly } from "svelte/transition";
   import { getVersion } from "@tauri-apps/api/app";
   import { api, isTauri, type GitBinary } from "$lib/api";
-  import { i18n } from "$lib/i18n/index.svelte";
+  import { i18n, fmt } from "$lib/i18n/index.svelte";
   import { settings, defaultTemplates, type ThemePref } from "$lib/stores/settings.svelte";
   import { ui } from "$lib/stores/ui.svelte";
   import { project } from "$lib/stores/project.svelte";
@@ -438,6 +438,19 @@
           </Row>
           <Row label={h.fetchOnOpen} hint={lockedNote("fetchOnOpen") ?? h.fetchOnOpenHint}>
             <Switch label={h.fetchOnOpen} checked={settings.fetchOnOpen} onchange={(v) => settings.update("fetchOnOpen", v)} />
+          </Row>
+          <Row label={h.autoFetch} hint={lockedNote("autoFetchMinutes") ?? h.autoFetchHint}>
+            <Segmented
+              label={h.autoFetch}
+              value={settings.autoFetchMinutes}
+              options={[
+                { value: 0, label: h.autoFetchOff },
+                { value: 5, label: fmt(h.minutes, { n: 5 }) },
+                { value: 15, label: fmt(h.minutes, { n: 15 }) },
+                { value: 60, label: fmt(h.minutes, { n: 60 }) },
+              ]}
+              onchange={(v) => settings.update("autoFetchMinutes", v)}
+            />
           </Row>
           <h2>{h.network}</h2>
           <Row label={h.offline} hint={lockedNote("offline") ?? h.offlineHint}>
