@@ -109,7 +109,7 @@ jobs:
 
   macos:
     name: macOS universal
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
         with:
@@ -140,6 +140,8 @@ jobs:
   publish:
     name: Publish release
     needs: [windows, macos, linux]
+    # Windows and Linux are required; a macOS runner outage must not hold back the release.
+    if: ${{ !cancelled() && needs.windows.result == 'success' && needs.linux.result == 'success' }}
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
