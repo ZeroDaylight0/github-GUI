@@ -1,0 +1,248 @@
+use std::path::Path;
+
+use serde::Serialize;
+
+use super::runner::{run, run_raw};
+use crate::error::{Error, Result};
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Commit {
+    pub oid: String,
+    pub parents: Vec<String>,
+    pub author: String,
+    pub email: String,
+    pub time: i64,
+    pub subject: String,
+    pub refs: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommitFile {
+    pub path: String,
+    pub status: String,
+    pub additions: Option<u32>,
+    pub deletions: Option<u32>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Diff {
+    pub text: String,
+    pub truncated: bool,
+    pub binary: bool,
+}
+
+/// Diffs larger than this are cut so a minified bundle cannot freeze the viewer;
+/// the UI offers "show anyway" which asks for the full text.
+const DIFF_LIMIT: usize = 512 * 1024;
+
+const FIELD: char = '\u{1f}';
+const RECORD: char = '\u{1e}';
+
+fn has_commits(repo: &Path) -> Result<bool> {
+    Ok(
+        run_raw(repo, &["rev-parse", "--verify", "--quiet", "HEAD"])?
+            .status
+            .success(),
+    )
+}
+
+pub fn parse_log(out: &str) -> Vec<Commit> {
+    out.split(RECORD)
+        .map(|r| r.trim_start_matches('\n'))
+        .filter(|r| !r.is_empty())
+        .filter_map(|record| {
+            let f: Vec<&str> = record.split(FIELD).collect();
+            if f.len() < 7 {
+                return None;
+            }
+            Some(Commit {
+                oid: f[0].to_string(),
+                parents: f[1].split_whitespace().map(str::to_string).collect(),
+                author: f[2].to_string(),
+                email: f[3].to_string(),
+                time: f[4].parse().unwrap_or(0),
+                subject: f[5].to_string(),
+                refs: f[6]
+                    .split(", ")
+                    .filter(|s| !s.is_empty())
+                    .map(|s| s.trim_start_matches("HEAD -> ").to_string())
+                    .collect(),
+            })
+        })
+        .collect()
+}
+
+pub fn log(repo: &Path, limit: u32) -> Result<Vec<Commit>> {
+    if !has_commits(repo)? {
+        return Ok(Vec::new());
+    }
+    let n = format!("-n{}", limit.clamp(1, 5000));
+    let out = run(
+        repo,
+        &[
+            "log",
+            "--all",
+            "--topo-order",
+            &n,
+            "--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%s%x1f%D%x1e",
+        ],
+    )?;
+    Ok(parse_log(&out))
+}
+
+fn is_root(repo: &Path, oid: &str) -> Result<bool> {
+    let parents = run(repo, &["rev-list", "--parents", "-n1", oid])?;
+    Ok(parents.split_whitespace().count() == 1)
+}
+
+fn check_oid(oid: &str) -> Result<()> {
+    if oid.is_empty() || !oid.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err(Error::Other(format!("Invalid commit id: {oid}")));
+    }
+    Ok(())
+}
+
+/// Files changed by a commit, compared with its first parent.
+pub fn commit_files(repo: &Path, oid: &str) -> Result<Vec<CommitFile>> {
+    check_oid(oid)?;
+    let parent = format!("{oid}^");
+    let root = is_root(repo, oid)?;
+    let range: Vec<&str> = if root {
+        vec!["diff-tree", "--root", "-r", "-z", "--no-commit-id"]
+    } else {
+        vec!["diff", "-z", parent.as_str()]
+    };
+
+    let mut name_args = range.clone();
+    name_args.extend(["-M", "--name-status", oid]);
+    let names = run(repo, &name_args)?;
+
+    let mut num_args = range.clone();
+    num_args.extend(["-M", "--numstat", oid]);
+    let nums = run(repo, &num_args)?;
+
+    // name-status -z: STATUS\0path\0 (renames: Rxxx\0old\0new\0)
+    let mut files = Vec::new();
+    let mut it = names.split('\0').filter(|s| !s.is_empty());
+    while let Some(status) = it.next() {
+        let path = if status.starts_with('R') || status.starts_with('C') {
+            it.next();
+            it.next()
+        } else {
+            it.next()
+        };
+        if let Some(path) = path {
+            files.push(CommitFile {
+                path: path.to_string(),
+                status: status.chars().next().unwrap_or('M').to_string(),
+                additions: None,
+                deletions: None,
+            });
+        }
+    }
+
+    // numstat -z: add\tdel\tpath\0 (renames: add\tdel\t\0old\0new\0)
+    let mut it = nums.split('\0');
+    while let Some(entry) = it.next() {
+        let mut parts = entry.splitn(3, '\t');
+        let (Some(add), Some(del), Some(path)) = (parts.next(), parts.next(), parts.next()) else {
+            continue;
+        };
+        let path = if path.is_empty() {
+            it.next();
+            it.next().unwrap_or("")
+        } else {
+            path
+        };
+        if let Some(f) = files.iter_mut().find(|f| f.path == path) {
+            f.additions = add.parse().ok();
+            f.deletions = del.parse().ok();
+        }
+    }
+    Ok(files)
+}
+
+pub fn commit_diff(repo: &Path, oid: &str, file: &str, full: bool) -> Result<Diff> {
+    check_oid(oid)?;
+    let parent = format!("{oid}^");
+    let mut args: Vec<&str> = if is_root(repo, oid)? {
+        vec!["show", "--format=", "-M", oid]
+    } else {
+        vec!["diff", "-M", parent.as_str(), oid]
+    };
+    args.extend(["--", file]);
+    let text = run(repo, &args)?;
+    let binary = text.contains("\nBinary files ") || text.starts_with("Binary files ");
+    if !full && text.len() > DIFF_LIMIT {
+        let mut cut = DIFF_LIMIT;
+        while !text.is_char_boundary(cut) {
+            cut -= 1;
+        }
+        return Ok(Diff {
+            text: text[..cut].to_string(),
+            truncated: true,
+            binary,
+        });
+    }
+    Ok(Diff {
+        text,
+        truncated: false,
+        binary,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn parses_log_records() {
+        let raw = "abc\u{1f}p1 p2\u{1f}Ann\u{1f}a@x\u{1f}1700000000\u{1f}Merge it\u{1f}HEAD -> main, origin/main, tag: v1\u{1e}\n\
+def\u{1f}\u{1f}Bob\u{1f}b@x\u{1f}1690000000\u{1f}init\u{1f}\u{1e}\n";
+        let c = parse_log(raw);
+        assert_eq!(c.len(), 2);
+        assert_eq!(c[0].parents, vec!["p1", "p2"]);
+        assert_eq!(c[0].refs, vec!["main", "origin/main", "tag: v1"]);
+        assert!(c[1].parents.is_empty());
+        assert!(c[1].refs.is_empty());
+    }
+
+    #[test]
+    fn reads_history_files_and_diff() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path();
+        run(p, &["init", "-b", "main"]).unwrap();
+        run(p, &["config", "user.name", "T"]).unwrap();
+        run(p, &["config", "user.email", "t@x"]).unwrap();
+        assert!(log(p, 10).unwrap().is_empty());
+
+        fs::write(p.join("a.txt"), "one\n").unwrap();
+        run(p, &["add", "."]).unwrap();
+        run(p, &["commit", "-m", "first"]).unwrap();
+        fs::write(p.join("a.txt"), "one\ntwo\n").unwrap();
+        fs::write(p.join("b.txt"), "b\n").unwrap();
+        run(p, &["add", "."]).unwrap();
+        run(p, &["commit", "-m", "second"]).unwrap();
+
+        let commits = log(p, 10).unwrap();
+        assert_eq!(commits.len(), 2);
+        assert_eq!(commits[0].subject, "second");
+
+        let root_files = commit_files(p, &commits[1].oid).unwrap();
+        assert_eq!(root_files.len(), 1);
+
+        let files = commit_files(p, &commits[0].oid).unwrap();
+        let a = files.iter().find(|f| f.path == "a.txt").unwrap();
+        assert_eq!(a.status, "M");
+        assert_eq!(a.additions, Some(1));
+        assert!(files.iter().any(|f| f.path == "b.txt" && f.status == "A"));
+
+        let diff = commit_diff(p, &commits[0].oid, "a.txt", false).unwrap();
+        assert!(diff.text.contains("+two"));
+        assert!(!diff.truncated);
+    }
+}
