@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { toasts } from "$lib/stores/toasts.svelte";
+  import { tip } from "$lib/tooltip";
   import { api, type Branch } from "$lib/api";
   import { i18n, fmt } from "$lib/i18n/index.svelte";
   import { project } from "$lib/stores/project.svelte";
@@ -52,6 +54,27 @@
     });
 
   const checkout = (b: Branch) => act(() => api.branchCheckout(project.repo!.path, b.name));
+  const h = $derived(i18n.t.hub);
+  const merge = (b: Branch) =>
+    act(async () => {
+      try {
+        await api.branchMerge(project.repo!.path, b.name, false);
+        toasts.ok(fmt(h.mergedInto, { name: b.name }));
+      } catch (e) {
+        await project.refresh();
+        toasts.error(h.mergeConflict, e);
+      }
+    });
+  const rebase = (b: Branch) =>
+    act(async () => {
+      try {
+        await api.branchRebase(project.repo!.path, b.name);
+        toasts.ok(fmt(h.rebasedOnto, { name: b.name }));
+      } catch (e) {
+        await project.refresh();
+        toasts.error(h.mergeConflict, e);
+      }
+    });
 
   function remove(b: Branch) {
     if (settings.confirmDangerous && confirming !== b.name && forceFor !== b.name) {
@@ -112,6 +135,8 @@
         <span class="mono meta">{b.oid}</span>
         {#if !b.current}
           <button class="ghost" disabled={busy} onclick={() => checkout(b)}>{t.switchTo}</button>
+          <button class="ghost" disabled={busy} onclick={() => merge(b)} use:tip={h.mergeHint}>{h.mergeInto}</button>
+          <button class="ghost" disabled={busy} onclick={() => rebase(b)} use:tip={h.rebaseHint}>{h.rebaseOnto}</button>
           <button class="ghost danger" class:armed={confirming === b.name || forceFor === b.name} disabled={busy} onclick={() => remove(b)}>
             {t.delete}
           </button>
