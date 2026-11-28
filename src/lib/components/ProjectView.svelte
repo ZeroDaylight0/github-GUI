@@ -8,7 +8,18 @@
   import { pickFolder } from "$lib/folders";
   import FileList from "./FileList.svelte";
   import CommitPanel from "./CommitPanel.svelte";
-  import Icon from "./Icon.svelte";
+  import Icon, { type IconName } from "./Icon.svelte";
+  import HistoryView from "./HistoryView.svelte";
+  import BranchesView from "./BranchesView.svelte";
+  import { settings } from "$lib/stores/settings.svelte";
+
+  type View = "changes" | "history" | "branches";
+  let view = $state<View>("changes");
+  const tabs: { id: View; icon: IconName; label: () => string }[] = [
+    { id: "changes", icon: "file", label: () => i18n.t.advanced.changes },
+    { id: "history", icon: "history", label: () => i18n.t.advanced.history },
+    { id: "branches", icon: "branch", label: () => i18n.t.advanced.branches },
+  ];
 
   const t = $derived(i18n.t.project);
 
@@ -140,10 +151,26 @@
         {/if}
       </section>
     {:else}
-      <div class="work">
-        <FileList files={entries} {selected} />
-        <CommitPanel bind:this={panel} {files} {selected} {busy} oncommit={commit} />
-      </div>
+      {#if settings.mode === "advanced"}
+        <div class="tabs" role="tablist" aria-label={i18n.t.advanced.sections}>
+          {#each tabs as tab (tab.id)}
+            <button role="tab" aria-selected={view === tab.id} class:on={view === tab.id} onclick={() => (view = tab.id)}>
+              <Icon name={tab.icon} size={15} />{tab.label()}
+              {#if tab.id === "changes" && files.length}<span class="mono count">{files.length}</span>{/if}
+            </button>
+          {/each}
+        </div>
+      {/if}
+      {#if settings.mode === "advanced" && view === "history"}
+        <HistoryView />
+      {:else if settings.mode === "advanced" && view === "branches"}
+        <BranchesView />
+      {:else}
+        <div class="work">
+          <FileList files={entries} {selected} />
+          <CommitPanel bind:this={panel} {files} {selected} {busy} oncommit={commit} />
+        </div>
+      {/if}
     {/if}
   </main>
 </div>
@@ -397,6 +424,45 @@
 
   .primary:hover {
     background: var(--accent-hover);
+  }
+
+  .tabs {
+    display: flex;
+    gap: 4px;
+    margin-bottom: -4px;
+  }
+
+  .tabs button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 14px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-muted);
+    transition:
+      background-color var(--dur-fast),
+      color var(--dur-fast);
+  }
+
+  .tabs button:hover {
+    color: var(--text);
+  }
+
+  .tabs button.on {
+    background: var(--surface);
+    border-color: var(--line);
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .count {
+    padding: 0 6px;
+    font-size: 11px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent-text);
   }
 
   .work {

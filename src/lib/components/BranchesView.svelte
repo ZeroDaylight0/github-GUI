@@ -1,0 +1,313 @@
+<script lang="ts">
+  import { api, type Branch } from "$lib/api";
+  import { i18n, fmt } from "$lib/i18n/index.svelte";
+  import { project } from "$lib/stores/project.svelte";
+  import Icon from "./Icon.svelte";
+
+  const t = $derived(i18n.t.advanced);
+
+  let branches = $state<Branch[]>([]);
+  let name = $state("");
+  let error = $state<string | null>(null);
+  let busy = $state(false);
+  let confirming = $state<string | null>(null);
+  let forceFor = $state<string | null>(null);
+
+  const local = $derived(branches.filter((b) => !b.remote));
+  const remote = $derived(branches.filter((b) => b.remote));
+
+  async function load() {
+    if (!project.repo) return;
+    try {
+      branches = await api.repoBranches(project.repo.path);
+    } catch (e) {
+      error = String(e);
+    }
+  }
+
+  $effect(() => {
+    void project.status;
+    load();
+  });
+
+  async function act(fn: () => Promise<void>) {
+    busy = true;
+    error = null;
+    try {
+      await fn();
+      await load();
+      await project.refresh();
+    } catch (e) {
+      error = String(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  const create = () =>
+    act(async () => {
+      await api.branchCreate(project.repo!.path, name.trim(), true);
+      name = "";
+    });
+
+  const checkout = (b: Branch) => act(() => api.branchCheckout(project.repo!.path, b.name));
+
+  function remove(b: Branch) {
+    if (confirming !== b.name && forceFor !== b.name) {
+      confirming = b.name;
+      return;
+    }
+    const force = forceFor === b.name;
+    act(async () => {
+      try {
+        await api.branchDelete(project.repo!.path, b.name, force);
+        confirming = null;
+        forceFor = null;
+      } catch (e) {
+        // git refuses -d for unmerged work; offer an explicit force delete instead of failing silently.
+        if (!force && String(e).includes("not fully merged")) {
+          forceFor = b.name;
+          confirming = null;
+          return;
+        }
+        throw e;
+      }
+    });
+  }
+</script>
+
+<div class="branches">
+  <section class="panel">
+    <form
+      class="create"
+      onsubmit={(e) => {
+        e.preventDefault();
+        if (name.trim()) create();
+      }}
+    >
+      <label class="field">
+        <span class="sr-only">{t.branchName}</span>
+        <Icon name="branch" />
+        <input class="mono" placeholder={t.newBranch} bind:value={name} />
+      </label>
+      <button class="primary" disabled={!name.trim() || busy}>{t.createAndSwitch}</button>
+    </form>
+
+    {#if error}
+      <div class="error" role="alert">{error}</div>
+    {/if}
+
+    <div class="group-title">{t.local}</div>
+    {#each local as b (b.name)}
+      <div class="row" class:current={b.current}>
+        <span class="dot" class:on={b.current}></span>
+        <span class="mono name">{b.name}</span>
+        {#if b.current}
+          <span class="badge">{t.current}</span>
+        {:else if b.upstream}
+          <span class="meta">{fmt(t.tracks, { name: b.upstream })}</span>
+        {/if}
+        <span class="grow"></span>
+        <span class="mono meta">{b.oid}</span>
+        {#if !b.current}
+          <button class="ghost" disabled={busy} onclick={() => checkout(b)}>{t.switchTo}</button>
+          <button class="ghost danger" class:armed={confirming === b.name || forceFor === b.name} disabled={busy} onclick={() => remove(b)}>
+            {t.delete}
+          </button>
+        {/if}
+      </div>
+      {#if confirming === b.name}
+        <div class="confirm">{fmt(t.confirmDelete, { name: b.name })}</div>
+      {:else if forceFor === b.name}
+        <div class="confirm danger-text">{t.forceDelete}</div>
+      {/if}
+    {/each}
+
+    {#if remote.length}
+      <div class="group-title">{t.remote}</div>
+      {#each remote as b (b.name)}
+        <div class="row">
+          <span class="dot"></span>
+          <span class="mono name muted">{b.name}</span>
+          <span class="grow"></span>
+          <span class="mono meta">{b.oid}</span>
+          <button class="ghost" disabled={busy} onclick={() => checkout(b)}>{t.switchTo}</button>
+        </div>
+      {/each}
+    {/if}
+  </section>
+</div>
+
+<style>
+  .branches {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+  }
+
+  .panel {
+    flex: 1;
+    min-width: 0;
+    overflow: auto;
+    padding: 14px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+  }
+
+  .create {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+
+  .field {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 38px;
+    padding: 0 12px;
+    color: var(--text-faint);
+    background: var(--bg-sunken);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+  }
+
+  .field:focus-within {
+    border-color: var(--accent);
+  }
+
+  .field input {
+    flex: 1;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--text);
+  }
+
+  .primary {
+    padding: 0 16px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: var(--accent);
+    color: var(--on-accent);
+    font-weight: 600;
+  }
+
+  .primary:disabled {
+    opacity: 0.45;
+  }
+
+  .group-title {
+    padding: 16px 8px 6px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-faint);
+  }
+
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 40px;
+    padding: 0 8px;
+    border-radius: 8px;
+  }
+
+  .row:hover {
+    background: var(--surface-2);
+  }
+
+  .row.current {
+    background: var(--selected);
+  }
+
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--line-strong);
+  }
+
+  .dot.on {
+    background: var(--accent-text);
+  }
+
+  .name {
+    font-size: 12.5px;
+  }
+
+  .muted {
+    color: var(--text-muted);
+  }
+
+  .badge {
+    padding: 1px 8px;
+    font-size: 11px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent-text);
+  }
+
+  .meta {
+    font-size: 11.5px;
+    color: var(--text-faint);
+  }
+
+  .grow {
+    flex: 1;
+  }
+
+  .ghost {
+    padding: 5px 10px;
+    font-size: 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: 7px;
+    background: var(--surface);
+    color: var(--text-2);
+    opacity: 0;
+    transition: opacity var(--dur-fast);
+  }
+
+  .row:hover .ghost,
+  .ghost.armed {
+    opacity: 1;
+  }
+
+  .ghost.danger:hover,
+  .ghost.armed {
+    border-color: var(--danger);
+    color: var(--danger-text);
+  }
+
+  .confirm {
+    margin: 2px 8px 6px 26px;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  .danger-text {
+    color: var(--danger-text);
+  }
+
+  .error {
+    margin: 8px 0;
+    padding: 10px 12px;
+    border: 1px solid var(--danger);
+    border-radius: 8px;
+    background: var(--danger-soft);
+    color: var(--danger-text);
+    user-select: text;
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+</style>
