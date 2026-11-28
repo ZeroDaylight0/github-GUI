@@ -21,6 +21,7 @@ pub fn run() {
             commands::repo_init,
             commands::repo_status,
             commands::repo_commit,
+            commands::repo_files,
             watcher::watch_repo,
             watcher::unwatch_repo,
         ])
