@@ -3,7 +3,9 @@ mod commands;
 mod error;
 mod git;
 mod hosting;
+mod net;
 mod oauth;
+mod system;
 mod tray;
 mod watcher;
 
@@ -70,6 +72,48 @@ pub fn run() {
             hosting::hosting_create_pull,
             hosting::hosting_user_repos,
             hosting::hosting_publish,
+            commands::file_diff,
+            commands::patch_apply,
+            commands::operation_state,
+            commands::operation_continue,
+            commands::conflict_read,
+            commands::conflict_resolve,
+            commands::conflict_take,
+            commands::branch_merge,
+            commands::branch_rebase,
+            commands::rebase_commits,
+            commands::rebase_run,
+            commands::repo_reflog,
+            commands::file_history,
+            commands::file_blame,
+            commands::repo_worktrees,
+            commands::worktree_add,
+            commands::worktree_remove,
+            commands::repo_submodules,
+            commands::submodules_update,
+            commands::lfs_info,
+            commands::lfs_track,
+            commands::lfs_pull,
+            commands::signing_get,
+            commands::signing_set,
+            commands::repo_hooks,
+            commands::hook_toggle,
+            commands::patch_create,
+            commands::patch_apply_file,
+            commands::git_console,
+            hosting::hosting_pull_detail,
+            hosting::hosting_review,
+            hosting::hosting_merge,
+            hosting::hosting_add_ssh_key,
+            system::admin_policy,
+            system::save_text,
+            system::reveal_folder,
+            system::open_in_editor,
+            system::installed_editors,
+            system::open_terminal,
+            system::ssh_keys,
+            system::ssh_generate,
+            net::net_configure,
             accounts::accounts_list,
             accounts::account_add,
             accounts::account_remove,

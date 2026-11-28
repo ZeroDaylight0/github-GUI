@@ -5,7 +5,7 @@ use tauri::State;
 
 use crate::accounts::Accounts;
 use crate::git::{
-    branches, cmdlog, commit, files, history, ops, repo, runner, stash, status, sync,
+    advanced, branches, cmdlog, commit, files, history, ops, repo, runner, stash, status, sync,
 };
 use crate::hosting;
 
@@ -42,6 +42,7 @@ pub async fn repo_clone(
     url: String,
     parent: PathBuf,
 ) -> Result<repo::RepoInfo> {
+    crate::net::ensure_online()?;
     let envs = hosting::env_for_url(&state, &url);
     blocking(move || repo::clone_with(&url, &parent, &envs)).await
 }
@@ -121,6 +122,7 @@ pub async fn branch_delete(path: PathBuf, name: String, force: bool) -> Result<(
 
 #[tauri::command]
 pub async fn repo_fetch(state: State<'_, Accounts>, path: PathBuf) -> Result<sync::SyncResult> {
+    crate::net::ensure_online()?;
     let envs = hosting::git_env(&state, &path);
     blocking(move || sync::fetch(&path, &envs)).await
 }
@@ -131,6 +133,7 @@ pub async fn repo_pull(
     path: PathBuf,
     mode: sync::PullMode,
 ) -> Result<sync::SyncResult> {
+    crate::net::ensure_online()?;
     let envs = hosting::git_env(&state, &path);
     blocking(move || sync::pull(&path, mode, &envs)).await
 }
@@ -142,6 +145,7 @@ pub async fn repo_push(
     force: bool,
     tags: bool,
 ) -> Result<sync::SyncResult> {
+    crate::net::ensure_online()?;
     let envs = hosting::git_env(&state, &path);
     blocking(move || sync::push(&path, force, tags, &envs)).await
 }
@@ -152,6 +156,7 @@ pub async fn tag_push(
     path: PathBuf,
     name: String,
 ) -> Result<sync::SyncResult> {
+    crate::net::ensure_online()?;
     let envs = hosting::git_env(&state, &path);
     blocking(move || sync::push_tag(&path, &name, &envs)).await
 }
@@ -248,4 +253,162 @@ pub async fn remote_add(path: PathBuf, name: String, url: String) -> Result<repo
         repo::inspect(&path)
     })
     .await
+}
+
+#[tauri::command]
+pub async fn file_diff(path: PathBuf, file: String, staged: bool) -> Result<String> {
+    blocking(move || advanced::file_diff(&path, &file, staged)).await
+}
+
+#[tauri::command]
+pub async fn patch_apply(path: PathBuf, patch: String, cached: bool, reverse: bool) -> Result<()> {
+    blocking(move || advanced::apply_patch(&path, &patch, cached, reverse)).await
+}
+
+#[tauri::command]
+pub async fn operation_state(path: PathBuf) -> Result<advanced::OperationState> {
+    blocking(move || advanced::operation_state(&path)).await
+}
+
+#[tauri::command]
+pub async fn operation_continue(path: PathBuf) -> Result<()> {
+    blocking(move || advanced::continue_operation(&path)).await
+}
+
+#[tauri::command]
+pub async fn conflict_read(path: PathBuf, file: String) -> Result<String> {
+    blocking(move || advanced::read_file(&path, &file)).await
+}
+
+#[tauri::command]
+pub async fn conflict_resolve(path: PathBuf, file: String, content: String) -> Result<()> {
+    blocking(move || advanced::resolve_file(&path, &file, &content)).await
+}
+
+#[tauri::command]
+pub async fn conflict_take(path: PathBuf, file: String, side: String) -> Result<()> {
+    blocking(move || advanced::resolve_side(&path, &file, &side)).await
+}
+
+#[tauri::command]
+pub async fn branch_merge(path: PathBuf, name: String, no_ff: bool) -> Result<()> {
+    blocking(move || advanced::merge_branch(&path, &name, no_ff)).await
+}
+
+#[tauri::command]
+pub async fn branch_rebase(path: PathBuf, name: String) -> Result<()> {
+    blocking(move || advanced::rebase_onto(&path, &name)).await
+}
+
+#[tauri::command]
+pub async fn rebase_commits(path: PathBuf, base: String) -> Result<Vec<advanced::RebaseCommit>> {
+    blocking(move || advanced::rebase_commits(&path, &base)).await
+}
+
+#[tauri::command]
+pub async fn rebase_run(
+    path: PathBuf,
+    base: String,
+    steps: Vec<advanced::RebaseStep>,
+) -> Result<()> {
+    blocking(move || advanced::rebase_interactive(&path, &base, &steps)).await
+}
+
+#[tauri::command]
+pub async fn repo_reflog(path: PathBuf) -> Result<Vec<advanced::ReflogEntry>> {
+    blocking(move || advanced::reflog(&path, 200)).await
+}
+
+#[tauri::command]
+pub async fn file_history(path: PathBuf, file: String) -> Result<Vec<advanced::FileCommit>> {
+    blocking(move || advanced::file_history(&path, &file)).await
+}
+
+#[tauri::command]
+pub async fn file_blame(path: PathBuf, file: String) -> Result<Vec<advanced::BlameLine>> {
+    blocking(move || advanced::blame(&path, &file)).await
+}
+
+#[tauri::command]
+pub async fn repo_worktrees(path: PathBuf) -> Result<Vec<advanced::Worktree>> {
+    blocking(move || advanced::worktrees(&path)).await
+}
+
+#[tauri::command]
+pub async fn worktree_add(path: PathBuf, dir: String, branch: String, create: bool) -> Result<()> {
+    blocking(move || advanced::worktree_add(&path, &dir, &branch, create)).await
+}
+
+#[tauri::command]
+pub async fn worktree_remove(path: PathBuf, dir: String, force: bool) -> Result<()> {
+    blocking(move || advanced::worktree_remove(&path, &dir, force)).await
+}
+
+#[tauri::command]
+pub async fn repo_submodules(path: PathBuf) -> Result<Vec<advanced::Submodule>> {
+    blocking(move || advanced::submodules(&path)).await
+}
+
+#[tauri::command]
+pub async fn submodules_update(state: State<'_, Accounts>, path: PathBuf) -> Result<String> {
+    crate::net::ensure_online()?;
+    let envs = hosting::git_env(&state, &path);
+    blocking(move || advanced::submodules_update(&path, &envs)).await
+}
+
+#[tauri::command]
+pub async fn lfs_info(path: PathBuf) -> Result<advanced::LfsInfo> {
+    blocking(move || advanced::lfs_info(&path)).await
+}
+
+#[tauri::command]
+pub async fn lfs_track(path: PathBuf, pattern: String, untrack: bool) -> Result<()> {
+    blocking(move || advanced::lfs_track(&path, &pattern, untrack)).await
+}
+
+#[tauri::command]
+pub async fn lfs_pull(state: State<'_, Accounts>, path: PathBuf) -> Result<String> {
+    crate::net::ensure_online()?;
+    let envs = hosting::git_env(&state, &path);
+    blocking(move || advanced::lfs_pull(&path, &envs)).await
+}
+
+#[tauri::command]
+pub async fn signing_get(path: PathBuf) -> Result<advanced::Signing> {
+    blocking(move || advanced::signing_get(&path)).await
+}
+
+#[tauri::command]
+pub async fn signing_set(path: PathBuf, signing: advanced::Signing) -> Result<()> {
+    blocking(move || advanced::signing_set(&path, &signing)).await
+}
+
+#[tauri::command]
+pub async fn repo_hooks(path: PathBuf) -> Result<Vec<advanced::Hook>> {
+    blocking(move || advanced::hooks(&path)).await
+}
+
+#[tauri::command]
+pub async fn hook_toggle(path: PathBuf, name: String, enable: bool) -> Result<()> {
+    blocking(move || advanced::hook_toggle(&path, &name, enable)).await
+}
+
+#[tauri::command]
+pub async fn patch_create(path: PathBuf, oid: String, dest: PathBuf) -> Result<Vec<String>> {
+    blocking(move || advanced::format_patch(&path, &oid, &dest)).await
+}
+
+#[tauri::command]
+pub async fn patch_apply_file(path: PathBuf, file: PathBuf) -> Result<String> {
+    blocking(move || advanced::apply_patch_file(&path, &file)).await
+}
+
+#[tauri::command]
+pub async fn git_console(
+    state: State<'_, Accounts>,
+    path: PathBuf,
+    line: String,
+) -> Result<advanced::ConsoleResult> {
+    let envs = hosting::git_env(&state, &path);
+    blocking(move || advanced::console(&path, &line, &envs)).await
 }
