@@ -47,7 +47,9 @@ export function hunkStats(h: Hunk): { add: number; del: number } {
 
 // ---- Conflict markers -------------------------------------------------------
 
-export type ConflictPart = { kind: "text"; text: string } | { kind: "conflict"; ours: string; theirs: string; oursLabel: string; theirsLabel: string };
+export type ConflictPart =
+  | { kind: "text"; text: string }
+  | { kind: "conflict"; ours: string; base: string | null; theirs: string; oursLabel: string; theirsLabel: string };
 
 /** Splits a file with `<<<<<<<` / `=======` / `>>>>>>>` markers into plain text and conflicts. */
 export function parseConflicts(content: string): ConflictPart[] {
@@ -62,21 +64,27 @@ export function parseConflicts(content: string): ConflictPart[] {
       text = [];
       const oursLabel = l.slice(7).trim();
       const ours: string[] = [];
+      const base: string[] = [];
+      let hasBase = false;
       const theirs: string[] = [];
       i++;
-      // diff3 style adds a base section starting with |||||||; it is skipped.
+      // diff3 style adds the common ancestor ("base") between ||||||| and =======.
       let section: "ours" | "base" | "theirs" = "ours";
       let theirsLabel = "";
       while (i < lines.length && !lines[i].startsWith(">>>>>>>")) {
         const x = lines[i];
-        if (x.startsWith("|||||||")) section = "base";
+        if (x.startsWith("|||||||")) {
+          section = "base";
+          hasBase = true;
+        }
         else if (x.startsWith("=======")) section = "theirs";
         else if (section === "ours") ours.push(x);
+        else if (section === "base") base.push(x);
         else if (section === "theirs") theirs.push(x);
         i++;
       }
       if (i < lines.length) theirsLabel = lines[i].slice(7).trim();
-      parts.push({ kind: "conflict", ours: ours.join("\n"), theirs: theirs.join("\n"), oursLabel, theirsLabel });
+      parts.push({ kind: "conflict", ours: ours.join("\n"), base: hasBase ? base.join("\n") : null, theirs: theirs.join("\n"), oursLabel, theirsLabel });
       i++;
       continue;
     }

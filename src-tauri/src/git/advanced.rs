@@ -103,7 +103,20 @@ pub fn operation_state(repo: &Path) -> Result<OperationState> {
 pub fn read_file(repo: &Path, file: &str) -> Result<String> {
     let p = inside(repo, file)?;
     let bytes = std::fs::read(&p)?;
-    Ok(String::from_utf8_lossy(&bytes).into_owned())
+    let text = String::from_utf8_lossy(&bytes).into_owned();
+    // For the three-way view every conflict also needs the common ancestor ("base").
+    // Rewrite the markers in diff3 style when the file still has git's untouched markers.
+    let conflicted = text.contains("<<<<<<<") && !text.contains("|||||||");
+    if conflicted && operation_state(repo)?.conflicts.iter().any(|c| c == file) {
+        if run_raw(repo, &["checkout", "--conflict=diff3", "--", file])?
+            .status
+            .success()
+        {
+            let bytes = std::fs::read(&p)?;
+            return Ok(String::from_utf8_lossy(&bytes).into_owned());
+        }
+    }
+    Ok(text)
 }
 
 /// Writes the resolved content and marks the file as resolved.
@@ -855,7 +868,12 @@ mod tests {
         let st = operation_state(p).unwrap();
         assert_eq!(st.kind.as_deref(), Some("merge"));
         assert_eq!(st.conflicts, vec!["a.txt"]);
-        assert!(read_file(p, "a.txt").unwrap().contains("<<<<<<<"));
+        let text = read_file(p, "a.txt").unwrap();
+        assert!(text.contains("<<<<<<<"));
+        assert!(
+            text.contains("|||||||"),
+            "three-way markers with the base version"
+        );
         assert!(read_file(p, "../outside").is_err());
         resolve_file(p, "a.txt", "main and side\n").unwrap();
         continue_operation(p).unwrap();

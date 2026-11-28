@@ -104,6 +104,7 @@ pub fn run() {
             hosting::hosting_pull_detail,
             hosting::hosting_review,
             hosting::hosting_merge,
+            hosting::hosting_line_comment,
             hosting::hosting_add_ssh_key,
             system::admin_policy,
             system::save_text,

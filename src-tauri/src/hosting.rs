@@ -1060,6 +1060,76 @@ pub async fn hosting_review(
     Ok(())
 }
 
+/// Comments on one line of a pull request diff. `side` is "new" (added or unchanged lines)
+/// or "old" (removed lines).
+#[tauri::command]
+pub async fn hosting_line_comment(
+    state: State<'_, Accounts>,
+    path: PathBuf,
+    number: u64,
+    file: String,
+    line: u64,
+    side: String,
+    body: String,
+) -> Result<()> {
+    let t = target(&state, &path)?;
+    if body.trim().is_empty() {
+        return Err(Error::Other("Write a comment first".into()));
+    }
+    let old = side == "old";
+    match t.provider {
+        Provider::Gitlab => {
+            let base = format!("/projects/{}/merge_requests/{number}", gl_project(&t));
+            let mr = get(&t, &base).await?;
+            let refs = &mr["diff_refs"];
+            let mut position = serde_json::json!({
+                "position_type": "text",
+                "base_sha": refs["base_sha"],
+                "start_sha": refs["start_sha"],
+                "head_sha": refs["head_sha"],
+                "new_path": file,
+                "old_path": file,
+            });
+            position[if old { "old_line" } else { "new_line" }] = serde_json::json!(line);
+            send(
+                &t,
+                reqwest::Method::POST,
+                &format!("{base}/discussions"),
+                Some(serde_json::json!({ "body": body.trim(), "position": position })),
+            )
+            .await?;
+        }
+        Provider::Gitea => {
+            let key = if old { "old_position" } else { "new_position" };
+            send(
+                &t,
+                reqwest::Method::POST,
+                &format!("/repos/{}/{}/pulls/{number}/reviews", t.owner, t.name),
+                Some(serde_json::json!({ "event": "COMMENT", "body": "", "comments": [{ "path": file, "body": body.trim(), key: line }] })),
+            )
+            .await?;
+        }
+        Provider::Github => {
+            let pr = get(&t, &format!("/repos/{}/{}/pulls/{number}", t.owner, t.name)).await?;
+            let sha = s(&pr["head"]["sha"]);
+            send(
+                &t,
+                reqwest::Method::POST,
+                &format!("/repos/{}/{}/pulls/{number}/comments", t.owner, t.name),
+                Some(serde_json::json!({
+                    "body": body.trim(),
+                    "commit_id": sha,
+                    "path": file,
+                    "line": line,
+                    "side": if old { "LEFT" } else { "RIGHT" },
+                })),
+            )
+            .await?;
+        }
+    }
+    Ok(())
+}
+
 /// method: "merge", "squash" or "rebase".
 #[tauri::command]
 pub async fn hosting_merge(

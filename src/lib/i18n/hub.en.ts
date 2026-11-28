@@ -376,6 +376,8 @@ export const hubEn: HubDictionary = {
   keyUploadFailed: "Could not add the key",
   console: "Git console",
   consoleHint: "Type any git command, for example: log --oneline -5",
+  base: "Common ancestor",
+  lineCommentHint: "Hover a line and press + to comment on it",
   palette: "Command palette",
   paletteHint: "Type a command or a project name",
   demoNote: "Web demo with sample data: nothing is saved or sent",

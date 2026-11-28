@@ -434,6 +434,8 @@ const real = {
   hostingPullDetail: (path: string, number: number) => invoke<PullDetail>("hosting_pull_detail", { path, number }),
   hostingReview: (path: string, number: number, event: "approve" | "request_changes" | "comment", body: string) =>
     invoke<void>("hosting_review", { path, number, event, body }),
+  hostingLineComment: (path: string, number: number, file: string, line: number, side: "new" | "old", body: string) =>
+    invoke<void>("hosting_line_comment", { path, number, file, line, side, body }),
   hostingMerge: (path: string, number: number, method: "merge" | "squash" | "rebase") =>
     invoke<void>("hosting_merge", { path, number, method }),
   hostingAddSshKey: (accountId: string, title: string, key: string) =>

@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import { fade, scale } from "svelte/transition";
   import { api, type PullDetail } from "$lib/api";
-  import { i18n } from "$lib/i18n/index.svelte";
+  import { i18n, fmt } from "$lib/i18n/index.svelte";
   import { project } from "$lib/stores/project.svelte";
   import { toasts } from "$lib/stores/toasts.svelte";
   import { openExternal } from "$lib/folders";
@@ -28,6 +28,43 @@
   });
 
   const current = $derived(pr?.files.find((f) => f.path === file) ?? null);
+
+  /** Lines of the patch with their numbers on the old and new side. */
+  const rows = $derived.by(() => {
+    const out: { l: string; old: number | null; neu: number | null }[] = [];
+    let o = 0;
+    let n = 0;
+    for (const l of current?.patch?.split("\n") ?? []) {
+      const m = l.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)/);
+      if (m) {
+        o = Number(m[1]);
+        n = Number(m[2]);
+        out.push({ l, old: null, neu: null });
+      } else if (l.startsWith("-")) out.push({ l, old: o++, neu: null });
+      else if (l.startsWith("+")) out.push({ l, old: null, neu: n++ });
+      else out.push({ l, old: o++, neu: n++ });
+    }
+    return out;
+  });
+
+  let commentAt = $state<number | null>(null);
+  let lineText = $state("");
+
+  async function sendLineComment(row: { old: number | null; neu: number | null }) {
+    const side = row.neu !== null ? "new" : "old";
+    const line = (row.neu ?? row.old)!;
+    busy = true;
+    try {
+      await api.hostingLineComment(project.repo!.path, number, file!, line, side, lineText);
+      toasts.ok(fmt(t.lineCommentSent, { n: line }));
+      lineText = "";
+      commentAt = null;
+    } catch (e) {
+      toasts.error(t.reviewFailed, e);
+    } finally {
+      busy = false;
+    }
+  }
   const kind = (l: string) => (l.startsWith("@@") ? "hunk" : l.startsWith("+") ? "add" : l.startsWith("-") ? "del" : "ctx");
 
   async function review(event: "approve" | "request_changes" | "comment") {
@@ -92,7 +129,25 @@
         </nav>
         <div class="diff mono">
           {#if current?.patch}
-            {#each current.patch.split("\n") as l, i (i)}<div class="ln {kind(l)}">{l || " "}</div>{/each}
+            {#each rows as r, i (i)}
+              <div class="ln {kind(r.l)}" class:commentable={r.old !== null || r.neu !== null}>
+                <span class="no">{r.old ?? ""}</span><span class="no">{r.neu ?? ""}</span>
+                {#if (r.old !== null || r.neu !== null) && pr.state === "open"}
+                  <button class="add-c" aria-label={fmt(t.lineComment, { n: (r.neu ?? r.old)! })} title={fmt(t.lineComment, { n: (r.neu ?? r.old)! })} onclick={() => ((commentAt = i), (lineText = ""))}>+</button>
+                {:else}<span class="add-c ph"></span>{/if}
+                <span class="code">{r.l || " "}</span>
+              </div>
+              {#if commentAt === i}
+                <form class="line-form" onsubmit={(e) => (e.preventDefault(), sendLineComment(r))}>
+                  <!-- svelte-ignore a11y_autofocus -->
+                  <textarea class="input" rows="2" autofocus bind:value={lineText} placeholder={fmt(t.lineComment, { n: (r.neu ?? r.old)! })}></textarea>
+                  <div class="lf-actions">
+                    <button type="button" class="btn small" onclick={() => (commentAt = null)}>{i18n.t.common.cancel}</button>
+                    <button class="btn small primary" disabled={busy || !lineText.trim()}>{t.comment}</button>
+                  </div>
+                </form>
+              {/if}
+            {/each}
           {:else}
             <div class="note">{i18n.t.advanced.binary}</div>
           {/if}
@@ -226,8 +281,61 @@
   }
 
   .ln {
-    padding: 0 12px;
+    display: flex;
+    padding-right: 12px;
     white-space: pre;
+  }
+
+  .no {
+    width: 40px;
+    flex: none;
+    padding-right: 8px;
+    text-align: right;
+    color: var(--text-faint);
+    user-select: none;
+  }
+
+  .add-c {
+    width: 18px;
+    height: 18px;
+    flex: none;
+    margin: 0 6px 0 2px;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: var(--accent);
+    color: var(--on-accent);
+    font-weight: 700;
+    line-height: 1;
+    opacity: 0;
+    transition: opacity var(--dur-fast);
+  }
+
+  .add-c.ph {
+    background: transparent;
+  }
+
+  .ln.commentable:hover .add-c:not(.ph) {
+    opacity: 1;
+  }
+
+  .line-form {
+    margin: 4px 12px 8px 92px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-family: var(--font-sans);
+  }
+
+  .line-form textarea {
+    height: auto;
+    padding: 8px 10px;
+  }
+
+  .lf-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 6px;
   }
 
   .ln.add {

@@ -103,6 +103,8 @@ const conflictText = [
   "export function total(cart: Cart) {",
   "<<<<<<< HEAD",
   "  return cart.items.reduce((s, i) => s + i.price * i.qty, 0);",
+  "||||||| base",
+  "  return cart.items.reduce((s, i) => s + i.price, 0);",
   "=======",
   "  const sum = cart.items.reduce((s, i) => s + i.price * i.qty, 0);",
   "  return sum - (cart.discount ?? 0);",
@@ -365,6 +367,9 @@ export const mock = {
     };
   },
   hostingReview: async () => {
+    await wait(400);
+  },
+  hostingLineComment: async () => {
     await wait(400);
   },
   hostingMerge: async () => {

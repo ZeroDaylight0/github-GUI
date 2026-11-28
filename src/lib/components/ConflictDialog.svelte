@@ -85,11 +85,17 @@
           </div>
           <div class="blocks">
             {#each conflicts as c, i (i)}
-              <div class="block">
+              <div class="block" class:three={c.base !== null}>
                 <div class="side ours" class:chosen={choices[i] === "ours" || choices[i] === "both"}>
                   <div class="label"><span>{t.ours} <small class="mono">{c.oursLabel}</small></span><button class="btn small" onclick={() => (choices[i] = "ours")}>{t.useThis}</button></div>
                   <pre>{c.ours || " "}</pre>
                 </div>
+                {#if c.base !== null}
+                  <div class="side base">
+                    <div class="label"><span>{t.base}</span></div>
+                    <pre>{c.base || " "}</pre>
+                  </div>
+                {/if}
                 <div class="side theirs" class:chosen={choices[i] === "theirs" || choices[i] === "both"}>
                   <div class="label"><span>{t.theirs} <small class="mono">{c.theirsLabel}</small></span><button class="btn small" onclick={() => (choices[i] = "theirs")}>{t.useThis}</button></div>
                   <pre>{c.theirs || " "}</pre>
@@ -212,6 +218,15 @@
     border-radius: var(--radius-md);
     background: var(--bg-sunken);
     border: 1px solid var(--line);
+  }
+
+  .block.three {
+    grid-template-columns: 1fr 1fr 1fr;
+  }
+
+  .base .label {
+    background: var(--surface-2);
+    color: var(--text-muted);
   }
 
   .side {
