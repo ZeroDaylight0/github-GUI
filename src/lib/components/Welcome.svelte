@@ -22,6 +22,23 @@
   });
 
   let cloneUrl = $state("");
+  let cloning = $state(false);
+
+  async function createRepo() {
+    const path = await pickFolder(t.pickNewFolder);
+    if (path) await project.createLocal(path);
+  }
+
+  async function clone() {
+    const url = cloneUrl.trim();
+    if (!url) return;
+    const parent = await pickFolder(t.pickCloneParent);
+    if (!parent) return;
+    cloning = true;
+    const ok = await project.clone(url, parent);
+    cloning = false;
+    if (ok) cloneUrl = "";
+  }
 </script>
 
 <div class="welcome">
@@ -48,15 +65,19 @@
       <section class="card">
         <div class="card-title"><Icon name="plus" />{t.newRepo}</div>
         <p class="card-hint">{t.newRepoHint}</p>
-        <button class="secondary">{t.create}</button>
+        <button class="secondary" onclick={createRepo} disabled={project.loading}>{t.create}</button>
       </section>
       <section class="card">
         <div class="card-title"><Icon name="download" />{t.clone}</div>
-        <label class="sr-wrap">
-          <span class="sr-only">{t.cloneUrl}</span>
-          <input class="mono" placeholder="https://github.com/owner/repo" bind:value={cloneUrl} />
-        </label>
-        <button class="secondary" disabled={!cloneUrl.trim()}>{t.clone}</button>
+        <form class="clone" onsubmit={(e) => (e.preventDefault(), clone())}>
+          <label class="sr-wrap">
+            <span class="sr-only">{t.cloneUrl}</span>
+            <input class="mono" placeholder="https://github.com/owner/repo" bind:value={cloneUrl} disabled={cloning} />
+          </label>
+          <button class="secondary" disabled={!cloneUrl.trim() || cloning}>
+            {#if cloning}<span class="spinner" aria-hidden="true"></span>{t.cloning}{:else}{t.clone}{/if}
+          </button>
+        </form>
       </section>
     </div>
 
@@ -263,6 +284,33 @@
     padding: 14px;
     font-size: 14px;
     font-weight: 600;
+  }
+
+  .clone {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .secondary {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .spinner {
+    width: 12px;
+    height: 12px;
+    border: 2px solid var(--line-strong);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+  }
+
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
   }
 
   .recent-row {

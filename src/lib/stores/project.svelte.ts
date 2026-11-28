@@ -69,6 +69,28 @@ class Project {
     }
   }
 
+  /** Clones `url` into a new folder under `parent` and opens it. */
+  async clone(url: string, parent: string): Promise<boolean> {
+    this.loading = true;
+    this.error = null;
+    try {
+      const repo = await api.repoClone(url, parent);
+      await this.open(repo.path);
+      return true;
+    } catch (e) {
+      this.error = String(e);
+      return false;
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  /** Opens a folder and initializes Git there if it has none yet. */
+  async createLocal(path: string) {
+    await this.open(path);
+    if (this.repo && !this.repo.isRepo && !this.repo.parentRepo) await this.initRepo();
+  }
+
   async initRepo() {
     if (!this.repo) return;
     this.loading = true;

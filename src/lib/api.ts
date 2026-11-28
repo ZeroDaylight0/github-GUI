@@ -128,6 +128,7 @@ const real = {
   repoInit: (path: string, defaultBranch = "main") =>
     invoke<RepoInfo>("repo_init", { path, defaultBranch }),
   repoStatus: (path: string) => invoke<Status>("repo_status", { path }),
+  repoClone: (url: string, parent: string) => invoke<RepoInfo>("repo_clone", { url, parent }),
   repoFiles: (path: string) => invoke<string[]>("repo_files", { path }),
   repoLog: (path: string, limit = 400) => invoke<Commit[]>("repo_log", { path, limit }),
   repoBranches: (path: string) => invoke<Branch[]>("repo_branches", { path }),

@@ -3,9 +3,9 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { isTauri } from "$lib/api";
 import { DEMO_PATH } from "$lib/mock";
 
-export async function pickFolder(): Promise<string | null> {
+export async function pickFolder(title?: string): Promise<string | null> {
   if (!isTauri) return import.meta.env.DEV ? DEMO_PATH : null;
-  const picked = await open({ directory: true, multiple: false });
+  const picked = await open({ directory: true, multiple: false, title });
   return typeof picked === "string" ? picked : null;
 }
 

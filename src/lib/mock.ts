@@ -57,6 +57,8 @@ export const mock = {
     remotes: [{ name: "origin", url: "https://github.com/acme/shop-api.git" }],
   }),
   repoInit: async (path: string): Promise<RepoInfo> => mock.repoOpen(path),
+  repoClone: async (url: string, parent: string): Promise<RepoInfo> =>
+    mock.repoOpen(`${parent}\\${url.split("/").pop()?.replace(/\.git$/, "") ?? "repo"}`),
   repoStatus: async (): Promise<Status> => ({
     branch: { head: "main", oid: "a41f9c2", upstream: "origin/main", ahead: 0, behind: 0, detached: false, unborn: false },
     files: changes,
