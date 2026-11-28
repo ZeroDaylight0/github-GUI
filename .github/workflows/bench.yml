@@ -33,7 +33,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force dl | Out-Null
           Invoke-WebRequest "https://central.github.com/deployments/desktop/desktop/latest/win32" -OutFile dl/GitHubDesktopSetup.exe
-          Invoke-WebRequest "https://release.gitkraken.com/win64/GitKrakenSetup.exe" -OutFile dl/GitKrakenSetup.exe
+          Invoke-WebRequest "https://api.gitkraken.dev/releases/production/windows/x64/active/GitKrakenSetup.exe" -OutFile dl/GitKrakenSetup.exe
           Start-Process dl/GitHubDesktopSetup.exe -ArgumentList "--silent" -Wait
           Start-Process dl/GitKrakenSetup.exe -ArgumentList "--silent" -Wait
           Start-Sleep -Seconds 20
