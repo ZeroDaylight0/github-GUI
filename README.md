@@ -2,33 +2,59 @@
 
 # Grafit
 
-**A fast desktop client for Git and GitHub on Windows and Linux**
+**A fast desktop client for Git, GitHub, GitLab and Gitea on Windows and Linux**
 
-Simple mode for everyday work. Advanced mode when you need branches, history and everything else.
+Simple mode for everyday work. Advanced mode for branches, pull requests, CI and everything else.
 
-[Roadmap](ROADMAP.md) · [Русский](#русский)
+[Download](https://github.com/ZeroDaylight0/github-GUI/releases/latest) · [Try it in the browser](https://zerodaylight0.github.io/github-GUI/) · [Roadmap](ROADMAP.md) · [Русский](#русский)
 
-![Separate commits in Grafit](docs/screenshots/separate-commits.png)
+![Grafit demo](docs/demo.gif)
 
 </div>
 
 ## Features
 
-- **Pick exactly what to commit.** The whole project tree with search, filters and sorting. Tick files or entire folders; everything else stays untouched.
-- **Separate commits, the easy way.** Tick a few files, write a message, add the commit to the queue, repeat, then make all commits at once. Or put everything into one commit.
-- **Safety nets.** Files such as `.env` and private keys are never ticked automatically, and large files are flagged for Git LFS.
-- **Advanced mode.** Icon rail, branch panel with stashes, commit history with a branch graph and diff viewer, branch management, and a live log of every git command Grafit runs.
-- **Uses your Git.** Grafit runs the Git you already have installed, with all your config, keys and hooks.
-- **Make it yours.** Accent, warning and background colors, a background image with blur, corner radius, scale, fonts, animations, list density, theme export and import, and rebindable keyboard shortcuts.
-- **Native feel.** Custom title bar, tray icon, dark and light themes, English and Russian UI, live refresh when files change.
+- **Pick exactly what to commit.** The whole project tree with search, filters and sorting. Tick files or entire folders, open the diff of any file, discard what you do not need.
+- **Separate commits, the easy way.** Tick a few files, write a message, add the commit to the queue, repeat, then make all commits at once. Or put everything into one commit. Undo the last commit with one click.
+- **GitHub, GitLab and Gitea accounts.** Sign in to GitHub in the browser (OAuth device flow) or with a token for GitHub, GitHub Enterprise, GitLab and Gitea/Forgejo. Several accounts, one default per server. Tokens are kept only in the system keychain.
+- **Sync.** Fetch, pull (fast-forward only, merge or rebase) and push with ahead and behind counters. Publish a new repository to your account or organization in one dialog.
+- **Pull requests, issues, CI and releases.** Lists with filters and labels, new pull requests from the current branch, GitHub Actions runs with their status, releases with downloads, local tags you can create, push and delete.
+- **History you can act on.** Branch graph, diff viewer and a commit menu: cherry-pick, revert, reset, create a branch or tag at any commit, open it on the website.
+- **Safety nets.** Files such as `.env` and private keys are never ticked automatically, large files are flagged for Git LFS, destructive actions ask first, and every git command Grafit runs is shown in a live log.
+- **Fast to drive.** Command palette (Ctrl+K), rebindable shortcuts, hover hints on every button, stash from the side panel.
+- **Make it yours.** Accent, warning and background colors, a background image with blur, corner radius, scale, fonts, animations, list density, theme export and import, notification sounds (soft, chime or your own file).
+- **Native feel.** Custom title bar, tray icon, dark and light themes, English and Russian UI, live refresh when files change. Uses the Git you already have, with all your config, keys and hooks.
 
-| History and diff | Light theme |
+| Start screen | Pull requests |
 | :---: | :---: |
-| ![History](docs/screenshots/history.png) | ![Light theme](docs/screenshots/simple-light.png) |
-| **Appearance settings** | |
-| ![Appearance](docs/screenshots/appearance.png) | |
+| ![Start screen](docs/screenshots/start-screen.png) | ![Pull requests](docs/screenshots/pull-requests.png) |
+| **History and commit menu** | **Light theme** |
+| ![History](docs/screenshots/history.png) | ![Light theme](docs/screenshots/light.png) |
 
-Coming next: GitHub sign-in, push and pull, GitLab and Gitea, line staging, a conflict editor, interactive rebase and code review. See the [roadmap](ROADMAP.md).
+## Download
+
+Get the latest version from [Releases](https://github.com/ZeroDaylight0/github-GUI/releases/latest).
+
+| System | File |
+| --- | --- |
+| Windows 10/11, 64-bit | `grafit-vX.Y.Z-windows-x64-setup.exe` or `…-x64-portable.exe` |
+| Windows 10/11, 32-bit (x86) | `grafit-vX.Y.Z-windows-x86-setup.exe` or `…-x86-portable.exe` |
+| Linux, any distribution | `grafit-vX.Y.Z-linux-x86_64.AppImage` |
+| Debian, Ubuntu, Mint | `grafit-vX.Y.Z-linux-amd64.deb` |
+
+The portable `.exe` runs without installation. Windows needs the WebView2 runtime, which ships with Windows 10 and 11. Grafit uses the system Git: install it from [git-scm.com](https://git-scm.com/downloads) if you do not have it.
+
+## Live demo
+
+[zerodaylight0.github.io/github-GUI](https://zerodaylight0.github.io/github-GUI/) runs the real interface in the browser with sample data. Nothing is saved or sent anywhere.
+
+## Performance
+
+<!-- bench:start -->
+Measured on a GitHub-hosted Windows runner, all three apps on the same machine, one after another. Results are coming with the first benchmark run.
+<!-- bench:end -->
+
+How it is measured: [`bench/measure.ps1`](bench/measure.ps1) starts each app fresh, waits 25 seconds, then samples it once a second for 30 seconds. Memory is summed over the whole process tree (WebView2 or Electron helpers included). CPU is the average share of one core over the sampling window. Each app runs three times and the median is reported. Anyone can repeat it with the [Benchmark workflow](.github/workflows/bench.yml).
 
 ## Building
 
@@ -42,6 +68,8 @@ npm run tauri build   # build the installer and executable
 
 `npm run dev` opens the interface in a regular browser with demo data, without Rust and without a real repository.
 
+Browser sign-in uses a GitHub OAuth app with device flow enabled. Set its client ID at build time with the `GRAFIT_GITHUB_CLIENT_ID` environment variable, or enter it in Settings → Accounts. Signing in with a token works without it.
+
 ## License
 
 [MIT](LICENSE)
@@ -50,13 +78,14 @@ npm run tauri build   # build the installer and executable
 
 ## Русский
 
-Grafit — быстрый клиент Git и GitHub для Windows и Linux. Простой режим для повседневной работы и продвинутый, когда нужны ветки, история и всё остальное.
+Grafit — быстрый клиент Git, GitHub, GitLab и Gitea для Windows и Linux. Простой режим для повседневной работы и продвинутый, когда нужны ветки, pull request, CI и всё остальное.
 
-- Дерево всего проекта с поиском, фильтрами и сортировкой. Отмечаете нужные файлы и папки.
-- Отдельные коммиты: отметили файлы, написали сообщение, добавили в очередь, повторили, затем сделали все коммиты разом. Или один коммит на всё.
-- Защита от отправки секретов (`.env`, ключи) и предупреждение о больших файлах для Git LFS.
-- Продвинутый режим: панель иконок, ветки и stash, история с графом и просмотром изменений, журнал всех git-команд.
-- Используется установленный Git со всеми настройками, ключами и хуками.
-- Полная настройка внешнего вида и горячих клавиш, тёмная и светлая темы, русский и английский интерфейс.
+- Дерево всего проекта: отмечаете нужные файлы и папки, смотрите изменения в любом файле, отменяете лишнее.
+- Отдельные коммиты через очередь или один коммит на всё. Последний коммит можно отменить одной кнопкой.
+- Аккаунты GitHub (вход через браузер или по токену), GitHub Enterprise, GitLab и Gitea. Токены хранятся только в системном хранилище.
+- Fetch, pull и push, публикация нового репозитория в аккаунт или организацию.
+- Pull request, задачи, запуски GitHub Actions, релизы и теги прямо в программе.
+- История с графом веток и меню коммита: cherry-pick, revert, reset, ветка или тег от любого коммита.
+- Палитра команд (Ctrl+K), горячие клавиши, подсказки, полная настройка внешнего вида и звуков уведомлений.
 
-Сборка: `npm install`, затем `npm run tauri build`. План развития — в [ROADMAP.md](ROADMAP.md).
+Скачать: [Releases](https://github.com/ZeroDaylight0/github-GUI/releases/latest). Для 64-битной Windows нужен файл `x64`, для 32-битной — `x86` (это то же, что «x32»). Попробовать в браузере: [демо](https://zerodaylight0.github.io/github-GUI/). План развития — в [ROADMAP.md](ROADMAP.md).
