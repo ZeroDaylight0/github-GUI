@@ -36,7 +36,7 @@ pub struct Diff {
 
 /// Diffs larger than this are cut so a minified bundle cannot freeze the viewer;
 /// the UI offers "show anyway" which asks for the full text.
-const DIFF_LIMIT: usize = 512 * 1024;
+pub(crate) const DIFF_LIMIT: usize = 512 * 1024;
 
 const FIELD: char = '\u{1f}';
 const RECORD: char = '\u{1e}';
