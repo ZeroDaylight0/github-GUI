@@ -9,6 +9,11 @@
   import { settings } from "$lib/stores/settings.svelte";
   import { shortcuts } from "$lib/stores/shortcuts.svelte";
   import { draft } from "$lib/stores/commitDraft.svelte";
+  import { dropTarget } from "$lib/dnd.svelte";
+  import { project } from "$lib/stores/project.svelte";
+  import { ticketFromBranch } from "$lib/git/patch";
+  import { tip } from "$lib/tooltip";
+
 
   let {
     files,
@@ -35,6 +40,30 @@
   const split = $derived(draft.mode === "split");
   // Files ticked right now that are not yet in a queued commit.
   const picked = $derived(files.filter((f) => selected.has(f.path) && !draft.assigned.has(f.path)));
+
+  let amend = $state(false);
+  let stagedOnly = $state(false);
+  const h = $derived(i18n.t.hub);
+  const advanced = $derived(settings.mode === "advanced");
+  const partlyStaged = $derived(files.filter((f) => f.staged).length);
+  const ticket = $derived(ticketFromBranch(project.status?.branch.head));
+  const hasTicket = $derived(!!ticket && message.includes(ticket));
+
+  function addTicket() {
+    if (!ticket || hasTicket) return;
+    const m = message.match(/^(\w+(\(.+?\))?!?:\s*)(.*)$/);
+    message = m ? `${m[1]}${ticket} ${m[3]}` : `${ticket} ${message}`.trimEnd() + (message ? "" : " ");
+    messageInput?.focus();
+  }
+
+  function dropInto(id: number, paths: string[]) {
+    draft.assignTo(id, paths);
+    paths.forEach((p) => selected.delete(p));
+  }
+
+  function dropCompose(paths: string[]) {
+    for (const p of paths) if (!draft.assigned.has(p)) selected.add(p);
+  }
 
   // Renames need both paths in the commit so the old name is removed too.
   const withOrig = (paths: string[]) => {
@@ -80,7 +109,7 @@
     }
   }
 
-  const singleReady = $derived(message.trim().length > 0 && picked.length > 0);
+  const singleReady = $derived(message.trim().length > 0 && (picked.length > 0 || amend || (stagedOnly && partlyStaged > 0)));
   const queueReady = $derived(draft.queue.length > 0 && draft.queue.every((c) => c.message.trim().length > 0));
   const ready = $derived(!busy && (split ? queueReady : singleReady));
 
@@ -89,7 +118,9 @@
     if (split) {
       oncommit(draft.queue.map((c) => ({ message: c.message, description: c.description, files: withOrig(c.files) })));
     } else {
-      oncommit([{ message, description, files: withOrig(picked.map((f) => f.path)) }]);
+      oncommit([{ message, description, files: stagedOnly ? [] : withOrig(picked.map((f) => f.path)), amend, stagedOnly }]);
+      amend = false;
+      stagedOnly = false;
     }
   }
 
@@ -132,7 +163,7 @@
       {@render queueList()}
     {/if}
 
-    <div class="stack">
+    <div class="stack" use:dropTarget={{ key: "compose", ondrop: dropCompose }}>
       <div class="tpls">
         {#each templates as tpl (tpl)}
           <button class="tpl mono" class:on={message.startsWith(tpl + ":")} onclick={() => applyTemplate(tpl)}>
@@ -140,6 +171,9 @@
           </button>
         {/each}
       </div>
+      {#if ticket && !hasTicket}
+        <button class="ticket mono" onclick={addTicket} use:tip={h.ticketHint}><Icon name="tag" size={11} />{ticket}</button>
+      {/if}
       <label class="field">
         {split ? fmt(t.groupMessage, { n: draft.queue.length + 1 }) : t.message}
         <input
@@ -166,7 +200,15 @@
           <button class="chip" disabled={!picked.length} onclick={byFolder}>{t.byFolder}</button>
         </div>
       {:else}
-        <div class="hint">{fmt(t.willInclude, { n: picked.length })}</div>
+        <div class="hint">{stagedOnly ? fmt(h.stagedOnlyHint, { n: partlyStaged }) : fmt(t.willInclude, { n: picked.length })}</div>
+        {#if advanced}
+          <div class="opts">
+            <label class="check-row" use:tip={h.amendHint}><input type="checkbox" bind:checked={amend} />{h.amend}</label>
+            {#if partlyStaged > 0}
+              <label class="check-row" use:tip={h.stagedOnlyTip}><input type="checkbox" bind:checked={stagedOnly} />{h.stagedOnly}</label>
+            {/if}
+          </div>
+        {/if}
       {/if}
     </div>
   </div>
@@ -195,7 +237,7 @@
       <div class="queue">
         <div class="queue-title">{fmt(t.queueTitle, { n: draft.queue.length })}</div>
         {#each draft.queue as c, i (c.id)}
-          <div class="group" animate:flip={{ duration: 200 }} transition:slide={{ duration: 180 }}>
+          <div class="group" animate:flip={{ duration: 200 }} transition:slide={{ duration: 180 }} use:dropTarget={{ key: `commit:${c.id}`, ondrop: (p) => dropInto(c.id, p) }}>
             <div class="group-head">
               <span class="mono idx">{i + 1}</span>
               <input
@@ -229,6 +271,26 @@
 {/snippet}
 
 <style>
+  .opts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    font-size: 12.5px;
+  }
+
+  .ticket {
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border: 1px dashed var(--accent-soft-line);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--accent-text);
+    font-size: 11.5px;
+  }
+
   .panel {
     flex: 2 1 340px;
     min-width: 0;

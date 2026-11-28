@@ -2,19 +2,41 @@
   import { onMount } from "svelte";
   import { fade, scale } from "svelte/transition";
   import { api, type Diff, type FileChange } from "$lib/api";
-  import { i18n } from "$lib/i18n/index.svelte";
+  import { i18n, fmt } from "$lib/i18n/index.svelte";
   import { project } from "$lib/stores/project.svelte";
+  import { settings } from "$lib/stores/settings.svelte";
+  import { toasts } from "$lib/stores/toasts.svelte";
+  import { parseDiff, hunkPatch, hunkStats, type ParsedDiff } from "$lib/git/patch";
+  import { tip } from "$lib/tooltip";
   import Icon from "./Icon.svelte";
 
-  let { change, onclose, ondiscard }: { change: FileChange; onclose: () => void; ondiscard: (c: FileChange) => void } = $props();
+  let {
+    change,
+    onclose,
+    ondiscard,
+    onhistory,
+  }: { change: FileChange; onclose: () => void; ondiscard: (c: FileChange) => void; onhistory?: (path: string) => void } = $props();
   const t = $derived(i18n.t.hub);
 
+  // Untracked and deleted files are shown whole; tracked files are split into hunks.
+  const byHunk = $derived(change.kind !== "untracked" && change.kind !== "deleted");
+  let view = $state<"unstaged" | "staged">("unstaged");
   let diff = $state<Diff | null>(null);
+  let parsed = $state<ParsedDiff | null>(null);
   let error = $state<string | null>(null);
+  let busy = $state(false);
 
   async function load(full = false) {
+    error = null;
     try {
-      diff = await api.worktreeDiff(project.repo!.path, change.path, change.kind === "untracked", full);
+      if (byHunk) {
+        const text = await api.fileDiff(project.repo!.path, change.path, view === "staged");
+        parsed = parseDiff(text);
+        diff = { text, truncated: false, binary: text.includes("\nBinary files ") };
+      } else {
+        diff = await api.worktreeDiff(project.repo!.path, change.path, change.kind === "untracked", full);
+        parsed = null;
+      }
     } catch (e) {
       error = String(e);
     }
@@ -22,14 +44,43 @@
 
   onMount(() => load());
 
-  const lines = $derived(
-    diff && !diff.binary ? diff.text.split("\n").filter((l) => !/^(diff |index |--- |\+\+\+ |new file mode|deleted file mode)/.test(l)) : [],
+  async function hunkAction(index: number, action: "stage" | "unstage" | "discard") {
+    if (!parsed) return;
+    busy = true;
+    try {
+      const patch = hunkPatch(parsed, index);
+      const path = project.repo!.path;
+      if (action === "stage") await api.patchApply(path, patch, true, false);
+      else if (action === "unstage") await api.patchApply(path, patch, true, true);
+      else await api.patchApply(path, patch, false, true);
+      toasts.ok(action === "stage" ? t.hunkStaged : action === "unstage" ? t.hunkUnstaged : t.hunkDiscarded);
+      await project.refresh();
+      await load();
+    } catch (e) {
+      toasts.error(t.opFailed, e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  const plainLines = $derived(
+    diff && !diff.binary && !parsed ? diff.text.split("\n").filter((l) => !/^(diff |index |--- |\+\+\+ |new file mode|deleted file mode)/.test(l)) : [],
   );
   const kind = (l: string) => (l.startsWith("@@") ? "hunk" : l.startsWith("+") ? "add" : l.startsWith("-") ? "del" : "ctx");
-  const stats = $derived({
-    add: lines.filter((l) => l.startsWith("+")).length,
-    del: lines.filter((l) => l.startsWith("-")).length,
+  const stats = $derived.by(() => {
+    const lines = parsed ? parsed.hunks.flatMap((h) => h.lines) : plainLines;
+    return { add: lines.filter((l) => l.startsWith("+")).length, del: lines.filter((l) => l.startsWith("-")).length };
   });
+
+  /** Line numbers for the new side of a hunk, from "@@ -a,b +c,d @@". */
+  function numbered(header: string, lines: string[]) {
+    const m = header.match(/\+(\d+)/);
+    let n = m ? Number(m[1]) : 1;
+    return lines.map((l) => {
+      if (l.startsWith("-")) return { l, n: "" };
+      return { l, n: String(n++) };
+    });
+  }
 </script>
 
 <svelte:window onkeydown={(e) => e.key === "Escape" && onclose()} />
@@ -40,6 +91,15 @@
       <span class="path mono">{change.path}</span>
       <span class="mono add">+{stats.add}</span>
       <span class="mono del">−{stats.del}</span>
+      {#if byHunk && settings.mode === "advanced"}
+        <div class="seg" role="tablist">
+          <button role="tab" aria-selected={view === "unstaged"} class:on={view === "unstaged"} onclick={() => ((view = "unstaged"), load())}>{t.notStaged}</button>
+          <button role="tab" aria-selected={view === "staged"} class:on={view === "staged"} onclick={() => ((view = "staged"), load())}>{t.staged}</button>
+        </div>
+      {/if}
+      {#if onhistory && change.kind !== "untracked"}
+        <button class="btn small" onclick={() => onhistory(change.path)} use:tip={t.fileHistoryHint}><Icon name="history" size={12} />{t.fileHistory}</button>
+      {/if}
       <button class="btn small danger" onclick={() => ondiscard(change)}><Icon name="undo" size={12} />{t.discard}</button>
       <button class="btn icon small" aria-label={i18n.t.common.cancel} onclick={onclose}><Icon name="close" size={13} /></button>
     </div>
@@ -50,20 +110,46 @@
         <span class="spinner"></span>
       {:else if diff.binary}
         <div class="note">{i18n.t.advanced.binary}</div>
+      {:else if parsed}
+        {#each parsed.hunks as h, i (i + h.header)}
+          {@const s = hunkStats(h)}
+          <div class="hunk">
+            <div class="hunk-head">
+              <span class="hh">{h.header}</span>
+              <span class="hs">+{s.add} −{s.del}</span>
+              {#if settings.mode === "advanced"}
+                {#if view === "unstaged"}
+                  <button class="btn small" disabled={busy} onclick={() => hunkAction(i, "stage")} use:tip={t.stageHunkHint}><Icon name="plus" size={11} />{t.stageHunk}</button>
+                  <button class="btn small" disabled={busy} onclick={() => hunkAction(i, "discard")} use:tip={t.discardHunkHint}><Icon name="undo" size={11} />{t.discardHunk}</button>
+                {:else}
+                  <button class="btn small" disabled={busy} onclick={() => hunkAction(i, "unstage")}><Icon name="close" size={11} />{t.unstageHunk}</button>
+                {/if}
+              {/if}
+            </div>
+            {#each numbered(h.header, h.lines) as row, j (j)}
+              <div class="ln {kind(row.l)}"><span class="no">{row.n}</span>{row.l || " "}</div>
+            {/each}
+          </div>
+        {:else}
+          <div class="note">{view === "staged" ? t.nothingStaged : t.nothingHere}</div>
+        {/each}
       {:else}
-        {#each lines as l, i (i)}<div class="ln {kind(l)}">{l || " "}</div>{/each}
+        {#each plainLines as l, i (i)}<div class="ln {kind(l)}">{l || " "}</div>{/each}
         {#if diff.truncated}
           <div class="note">{i18n.t.advanced.truncated} <button class="btn small" onclick={() => load(true)}>{i18n.t.advanced.showAnyway}</button></div>
         {/if}
       {/if}
     </div>
+    {#if byHunk && settings.mode === "advanced"}
+      <p class="foot-note">{fmt(t.hunkFootNote, {})}</p>
+    {/if}
   </div>
 </div>
 
 <style>
   .diff-dialog {
-    width: min(980px, 100%);
-    height: min(720px, calc(100vh - 80px));
+    width: min(1040px, 100%);
+    height: min(760px, calc(100vh - 80px));
     gap: 10px;
     padding: 14px;
   }
@@ -72,11 +158,12 @@
     display: flex;
     align-items: center;
     gap: 10px;
+    flex-wrap: wrap;
   }
 
   .path {
     flex: 1;
-    min-width: 0;
+    min-width: 160px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -89,6 +176,30 @@
 
   .del {
     color: var(--diff-del-text);
+  }
+
+  .seg {
+    display: flex;
+    gap: 2px;
+    padding: 2px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-sunken);
+    border: 1px solid var(--line);
+  }
+
+  .seg button {
+    height: 26px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 12px;
+  }
+
+  .seg button.on {
+    background: var(--surface);
+    color: var(--text);
   }
 
   .body {
@@ -104,9 +215,53 @@
     user-select: text;
   }
 
+  .hunk + .hunk {
+    margin-top: 8px;
+    border-top: 1px solid var(--line);
+  }
+
+  .hunk-head {
+    position: sticky;
+    top: -6px;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+    font-family: var(--font-sans);
+  }
+
+  .hh {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--accent-text);
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+  }
+
+  .hs {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-faint);
+  }
+
   .ln {
-    padding: 0 12px;
+    padding: 0 12px 0 0;
     white-space: pre;
+  }
+
+  .no {
+    display: inline-block;
+    width: 44px;
+    padding-right: 10px;
+    text-align: right;
+    color: var(--text-faint);
+    user-select: none;
   }
 
   .ln.add {
@@ -122,11 +277,18 @@
   .ln.hunk {
     color: var(--accent-text);
     padding-top: 6px;
+    padding-left: 12px;
   }
 
   .note {
     padding: 12px;
     color: var(--text-muted);
     font-family: var(--font-sans);
+  }
+
+  .foot-note {
+    margin: 0;
+    font-size: 11.5px;
+    color: var(--text-faint);
   }
 </style>
