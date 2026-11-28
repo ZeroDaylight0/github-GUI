@@ -2,6 +2,7 @@ mod commands;
 mod error;
 mod git;
 mod tray;
+mod watcher;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -10,6 +11,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             tray::create(app.handle())?;
+            watcher::init(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -19,6 +21,8 @@ pub fn run() {
             commands::repo_init,
             commands::repo_status,
             commands::repo_commit,
+            watcher::watch_repo,
+            watcher::unwatch_repo,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Grafit");
