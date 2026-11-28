@@ -12,6 +12,7 @@
   import AdvancedView, { type AdvancedSection } from "./advanced/AdvancedView.svelte";
   import { settings } from "$lib/stores/settings.svelte";
   import { shortcuts } from "$lib/stores/shortcuts.svelte";
+  import { draft } from "$lib/stores/commitDraft.svelte";
 
   type View = AdvancedSection;
   let view = $state<View>("changes");
@@ -39,25 +40,45 @@
   let notice = $state<{ kind: "ok" | "error"; text: string } | null>(null);
   let panel: ReturnType<typeof CommitPanel> | undefined = $state();
 
-  // New files start ticked (except secrets); files that vanished drop out of the selection.
+  $effect(() => draft.forRepo(repo.path));
+
+  // In "one for all" mode new files start ticked (except secrets). In separate mode the user
+  // picks files for each commit, so nothing is ticked for them. Vanished files drop out.
   $effect(() => {
     const paths = new Set(files.map((f) => f.path));
+    const autoTick = draft.mode === "single";
     for (const f of files) {
-      if (!known.has(f.path) && !looksSecret(f.path)) selected.add(f.path);
+      if (autoTick && !known.has(f.path) && !looksSecret(f.path)) selected.add(f.path);
     }
     for (const p of [...selected]) if (!paths.has(p)) selected.delete(p);
+    draft.prune(paths);
     known = paths;
   });
 
-  async function commit(plans: CommitPlan[], push: boolean) {
+  // Switching to separate commits starts with an empty pick; files already queued are never ticked.
+  let lastMode = draft.mode;
+  $effect(() => {
+    const mode = draft.mode;
+    if (mode !== lastMode) {
+      lastMode = mode;
+      if (mode === "split") selected.clear();
+    }
+  });
+  $effect(() => {
+    for (const p of draft.assigned.keys()) selected.delete(p);
+  });
+
+  async function commit(plans: CommitPlan[]) {
     busy = true;
     notice = null;
     try {
       const done = await api.repoCommit(repo.path, plans);
-      const label = done.length === 1 ? done[0].message : `${done.length} × commit`;
       notice = {
         kind: "ok",
-        text: push ? `${label} — push: ${i18n.locale === "ru" ? "скоро" : "coming soon"}` : label,
+        text:
+          done.length === 1
+            ? fmt(i18n.t.commit.doneOne, { message: done[0].message })
+            : fmt(i18n.t.commit.doneMany, { n: done.length }),
       };
       panel?.reset();
       await project.refresh();
@@ -70,7 +91,7 @@
 
   let described = $state(false);
   const guide = $derived([
-    { title: i18n.t.guide.step1, hint: i18n.t.guide.step1Hint, done: selected.size > 0 },
+    { title: i18n.t.guide.step1, hint: i18n.t.guide.step1Hint, done: selected.size > 0 || draft.queue.length > 0 },
     { title: i18n.t.guide.step2, hint: i18n.t.guide.step2Hint, done: described },
     { title: i18n.t.guide.step3, hint: i18n.t.guide.step3Hint, done: false },
   ]);
@@ -142,7 +163,7 @@
   <div class="work-col">
     {@render noticeBar()}
     <div class="work">
-      <FileList files={entries} {selected} />
+      <FileList files={entries} {selected} assigned={draft.assigned} onunassign={(p) => draft.removeFile(p)} />
       <CommitPanel bind:this={panel} bind:described {files} {selected} {busy} oncommit={commit} />
     </div>
   </div>

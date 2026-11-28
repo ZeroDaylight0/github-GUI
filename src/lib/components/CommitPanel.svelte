@@ -1,19 +1,14 @@
 <script lang="ts">
   import type { SvelteSet } from "svelte/reactivity";
-  import { fly } from "svelte/transition";
+  import { fly, slide } from "svelte/transition";
   import { flip } from "svelte/animate";
   import type { CommitPlan, FileChange } from "$lib/api";
-  import { i18n, fmt } from "$lib/i18n/index.svelte";
+  import { i18n, fmt, plural } from "$lib/i18n/index.svelte";
   import { baseName } from "$lib/git/checks";
   import Icon from "./Icon.svelte";
   import { settings } from "$lib/stores/settings.svelte";
   import { shortcuts } from "$lib/stores/shortcuts.svelte";
-
-  interface Group {
-    id: number;
-    message: string;
-    files: string[];
-  }
+  import { draft } from "$lib/stores/commitDraft.svelte";
 
   let {
     files,
@@ -25,24 +20,21 @@
     files: FileChange[];
     selected: SvelteSet<string>;
     busy?: boolean;
-    /** True once every commit about to be made has a message (drives the step guide). */
+    /** True once there is something with a message ready to commit (drives the step guide). */
     described?: boolean;
-    oncommit: (plans: CommitPlan[], push: boolean) => void;
+    oncommit: (plans: CommitPlan[]) => void;
   } = $props();
 
   const t = $derived(i18n.t.commit);
   const templates = $derived(settings.templates);
 
-  let mode = $state<"single" | "split">(settings.commitMode);
   let messageInput: HTMLInputElement | undefined = $state();
   let message = $state("");
   let description = $state("");
-  let groups = $state<Group[]>([]);
-  let nextId = 1;
-  let dragging = $state<{ path: string; from: number } | null>(null);
-  let dropTarget = $state<number | null>(null);
 
-  const selectedList = $derived(files.filter((f) => selected.has(f.path)));
+  const split = $derived(draft.mode === "split");
+  // Files ticked right now that are not yet in a queued commit.
+  const picked = $derived(files.filter((f) => selected.has(f.path) && !draft.assigned.has(f.path)));
 
   // Renames need both paths in the commit so the old name is removed too.
   const withOrig = (paths: string[]) => {
@@ -51,113 +43,73 @@
     return [...out];
   };
 
-  // Keep split groups in sync with the ticked files: drop unticked, append new ones to the last group.
-  $effect(() => {
-    if (mode !== "split") return;
-    const sel = new Set(selectedList.map((f) => f.path));
-    const placed = new Set<string>();
-    let next = groups.map((g) => {
-      const kept = g.files.filter((p) => sel.has(p));
-      kept.forEach((p) => placed.add(p));
-      return { ...g, files: kept };
-    });
-    const missing = [...sel].filter((p) => !placed.has(p));
-    if (next.length === 0) next = [{ id: nextId++, message: message || "", files: [] }];
-    if (missing.length) next[next.length - 1].files.push(...missing);
-    const changed =
-      next.length !== groups.length || next.some((g, i) => g.files.join("\0") !== groups[i]?.files.join("\0"));
-    if (changed) groups = next;
-  });
-
   function applyTemplate(tpl: string) {
     const rest = message.replace(/^\w+(\(.+?\))?!?:\s*/, "");
     message = `${tpl}: ${rest}`;
+    messageInput?.focus();
+  }
+
+  const canAdd = $derived(split && message.trim().length > 0 && picked.length > 0);
+
+  /** Puts the ticked files into a new queued commit and clears the composer for the next one. */
+  function addToQueue() {
+    if (!canAdd) return;
+    const paths = picked.map((f) => f.path);
+    draft.add(message, description, paths);
+    paths.forEach((p) => selected.delete(p));
+    message = "";
+    description = "";
+    messageInput?.focus();
   }
 
   function eachFile() {
-    groups = selectedList.map((f) => ({ id: nextId++, message: `update ${baseName(f.path)}`, files: [f.path] }));
+    for (const f of picked) draft.add(`update ${baseName(f.path)}`, "", [f.path]);
+    picked.forEach((f) => selected.delete(f.path));
   }
 
   function byFolder() {
     const map = new Map<string, string[]>();
-    for (const f of selectedList) {
+    for (const f of picked) {
       const i = f.path.indexOf("/");
       const key = i === -1 ? "." : f.path.slice(0, i);
       map.set(key, [...(map.get(key) ?? []), f.path]);
     }
-    groups = [...map].map(([folder, paths]) => ({
-      id: nextId++,
-      message: folder === "." ? "update root files" : `update ${folder}`,
-      files: paths,
-    }));
-  }
-
-  function addGroup() {
-    groups = [...groups, { id: nextId++, message: "", files: [] }];
-  }
-
-  function removeGroup(id: number) {
-    if (groups.length <= 1) return;
-    const idx = groups.findIndex((g) => g.id === id);
-    const orphan = groups[idx].files;
-    const next = groups.filter((g) => g.id !== id);
-    next[Math.max(0, idx - 1)].files.push(...orphan);
-    groups = next;
-  }
-
-  // Pointer-based drag: native HTML5 drag-and-drop is taken over by the window's file drop.
-  function startDrag(e: PointerEvent, path: string, from: number) {
-    if (e.button !== 0) return;
-    dragging = { path, from };
-    const end = () => {
-      if (dragging && dropTarget !== null && dropTarget !== dragging.from) {
-        const { path: p, from: src } = dragging;
-        groups = groups.map((g) => {
-          if (g.id === src) return { ...g, files: g.files.filter((x) => x !== p) };
-          if (g.id === dropTarget) return { ...g, files: [...g.files, p] };
-          return g;
-        });
-      }
-      dragging = null;
-      dropTarget = null;
-      window.removeEventListener("pointerup", end);
-    };
-    window.addEventListener("pointerup", end);
-  }
-
-  const singleReady = $derived(message.trim().length > 0 && selectedList.length > 0);
-  const splitPlans = $derived(groups.filter((g) => g.files.length > 0));
-  const splitReady = $derived(splitPlans.length > 0 && splitPlans.every((g) => g.message.trim().length > 0));
-  const ready = $derived(!busy && (mode === "single" ? singleReady : splitReady));
-
-  function plans(): CommitPlan[] {
-    if (mode === "single") {
-      return [{ message, description, files: withOrig(selectedList.map((f) => f.path)) }];
+    for (const [folder, paths] of map) {
+      draft.add(folder === "." ? "update root files" : `update ${folder}`, "", paths);
+      paths.forEach((p) => selected.delete(p));
     }
-    return splitPlans.map((g) => ({ message: g.message, files: withOrig(g.files) }));
   }
 
-  function submit(push: boolean) {
+  const singleReady = $derived(message.trim().length > 0 && picked.length > 0);
+  const queueReady = $derived(draft.queue.length > 0 && draft.queue.every((c) => c.message.trim().length > 0));
+  const ready = $derived(!busy && (split ? queueReady : singleReady));
+
+  function submit() {
     if (!ready) return;
-    oncommit(plans(), push);
+    if (split) {
+      oncommit(draft.queue.map((c) => ({ message: c.message, description: c.description, files: withOrig(c.files) })));
+    } else {
+      oncommit([{ message, description, files: withOrig(picked.map((f) => f.path)) }]);
+    }
   }
 
   $effect(() => {
-    described = mode === "single" ? message.trim().length > 0 : splitReady;
+    described = split ? draft.queue.length > 0 : message.trim().length > 0;
   });
 
-  // Ctrl+Enter commits; without a message it puts the cursor where the message goes.
+  // Ctrl+Enter: in separate mode it first adds the composed commit to the queue, then commits everything.
   $effect(() =>
     shortcuts.on("commit", () => {
-      if (ready) submit(false);
-      else if (mode === "single") messageInput?.focus();
+      if (split && canAdd) addToQueue();
+      else if (ready) submit();
+      else messageInput?.focus();
     }),
   );
 
   export function reset() {
     message = "";
     description = "";
-    groups = [];
+    draft.clear();
   }
 </script>
 
@@ -165,91 +117,116 @@
   <div class="head">
     <div class="title">{t.how}</div>
     <div class="seg" role="group" aria-label={t.modeLabel}>
-      <span class="thumb" class:right={mode === "split"}></span>
-      <button class:on={mode === "single"} onclick={() => (mode = "single")}>{t.single}</button>
-      <button class:on={mode === "split"} onclick={() => (mode = "split")}>{t.split}</button>
+      <span class="thumb" class:right={split}></span>
+      <button class:on={!split} onclick={() => draft.setMode("single")}>{t.single}</button>
+      <button class:on={split} onclick={() => draft.setMode("split")}>{t.split}</button>
     </div>
   </div>
 
   <div class="body">
-    {#if mode === "single"}
-      <div class="stack" in:fly={{ y: 6, duration: 180 }}>
-        <div class="tpls">
-          {#each templates as tpl (tpl)}
-            <button class="tpl mono" class:on={message.startsWith(tpl + ":")} onclick={() => applyTemplate(tpl)}>
-              {tpl}
-            </button>
-          {/each}
-        </div>
-        <label class="field">
-          {t.message}
-          <input bind:this={messageInput} bind:value={message} placeholder="feat: …" />
-        </label>
-        <label class="field">
-          {t.description}
-          <textarea rows="3" bind:value={description}></textarea>
-        </label>
-        <div class="hint">{fmt(t.willInclude, { n: selectedList.length })}</div>
-      </div>
-    {:else}
-      <div class="stack" in:fly={{ y: 6, duration: 180 }}>
-        {#each groups as group, i (group.id)}
-          <div
-            class="group"
-            class:target={dragging && dropTarget === group.id && dragging.from !== group.id}
-            role="listitem"
-            onpointerenter={() => dragging && (dropTarget = group.id)}
-            onpointerleave={() => dragging && dropTarget === group.id && (dropTarget = null)}
-            animate:flip={{ duration: 200 }}
-          >
-            <div class="group-head">
-              <span class="mono idx">{i + 1}</span>
-              <input
-                bind:value={group.message}
-                placeholder="feat: …"
-                aria-label={fmt(t.groupMessage, { n: i + 1 })}
-              />
-              {#if groups.length > 1}
-                <button class="x" aria-label="×" onclick={() => removeGroup(group.id)}><Icon name="close" size={13} /></button>
-              {/if}
-            </div>
-            <div class="chips">
-              {#each group.files as path (path)}
-                <button
-                  class="file-chip mono"
-                  class:lifted={dragging?.path === path}
-                  title={path}
-                  onpointerdown={(e) => startDrag(e, path, group.id)}
-                >
-                  {baseName(path)}
-                </button>
-              {/each}
-            </div>
-          </div>
-        {/each}
-        <div class="actions">
-          <button class="chip" onclick={addGroup}>{t.newGroup}</button>
-          <button class="chip" onclick={eachFile}>{t.eachFile}</button>
-          <button class="chip" onclick={byFolder}>{t.byFolder}</button>
-        </div>
-        <div class="hint">{t.dragHint}</div>
-      </div>
+    {#if split && draft.queue.length === 0}
+      <p class="lead" in:fly={{ y: 6, duration: 180 }}>{t.splitLead}</p>
     {/if}
+
+    {#if split && draft.queue.length > 0}
+      {@render queueList()}
+    {/if}
+
+    <div class="stack">
+      <div class="tpls">
+        {#each templates as tpl (tpl)}
+          <button class="tpl mono" class:on={message.startsWith(tpl + ":")} onclick={() => applyTemplate(tpl)}>
+            {tpl}
+          </button>
+        {/each}
+      </div>
+      <label class="field">
+        {split ? fmt(t.groupMessage, { n: draft.queue.length + 1 }) : t.message}
+        <input
+          bind:this={messageInput}
+          bind:value={message}
+          placeholder="feat: …"
+          onkeydown={(e) => {
+            if (split && e.key === "Enter" && !e.ctrlKey) {
+              e.preventDefault();
+              addToQueue();
+            }
+          }}
+        />
+      </label>
+      <label class="field">
+        {t.description}
+        <textarea rows={split ? 2 : 3} bind:value={description}></textarea>
+      </label>
+
+      {#if split}
+        <div class="quick">
+          <span>{t.quick}</span>
+          <button class="chip" disabled={!picked.length} onclick={eachFile}>{t.eachFile}</button>
+          <button class="chip" disabled={!picked.length} onclick={byFolder}>{t.byFolder}</button>
+        </div>
+      {:else}
+        <div class="hint">{fmt(t.willInclude, { n: picked.length })}</div>
+      {/if}
+    </div>
   </div>
 
-  <div class="foot">
-    <!-- Push arrives with account sign-in; until then the main action is an honest local commit. -->
+  <div class="foot" class:split>
+    {#if split}
+      <!-- The add button lives in the footer so it never scrolls out of sight. -->
+      <button class="add" disabled={!canAdd} onclick={addToQueue}>
+        <Icon name="plus" size={15} />
+        {picked.length ? fmt(t.addCommit, { files: plural(i18n.t.files.files, picked.length, i18n.locale) }) : t.addCommitEmpty}
+      </button>
+    {/if}
     <button
       class="primary"
       disabled={!ready}
       title={shortcuts.map.commit ? `${t.commitOnly} (${shortcuts.map.commit})` : t.commitOnly}
-      onclick={() => submit(false)}
+      onclick={submit}
     >
       <Icon name="check" />
-      {mode === "single" ? t.commitOnly : fmt(t.commitN, { n: splitPlans.length })}
+      {split ? fmt(t.commitN, { n: draft.queue.length }) : t.commitOnly}
     </button>
   </div>
 </section>
+
+{#snippet queueList()}
+      <div class="queue">
+        <div class="queue-title">{fmt(t.queueTitle, { n: draft.queue.length })}</div>
+        {#each draft.queue as c, i (c.id)}
+          <div class="group" animate:flip={{ duration: 200 }} transition:slide={{ duration: 180 }}>
+            <div class="group-head">
+              <span class="mono idx">{i + 1}</span>
+              <input
+                value={c.message}
+                aria-label={fmt(t.groupMessage, { n: i + 1 })}
+                oninput={(e) => draft.update(c.id, { message: (e.currentTarget as HTMLInputElement).value })}
+              />
+              <button class="x" aria-label={t.moveUp} title={t.moveUp} disabled={i === 0} onclick={() => draft.move(c.id, -1)}>
+                <span class="up"><Icon name="chevronDown" size={13} /></span>
+              </button>
+              <button class="x" aria-label={t.moveDown} title={t.moveDown} disabled={i === draft.queue.length - 1} onclick={() => draft.move(c.id, 1)}>
+                <Icon name="chevronDown" size={13} />
+              </button>
+              <button class="x danger" aria-label={t.removeCommit} title={t.removeCommit} onclick={() => draft.remove(c.id)}>
+                <Icon name="close" size={13} />
+              </button>
+            </div>
+            <div class="chips">
+              {#each c.files as path (path)}
+                <span class="file-chip mono" title={path}>
+                  {baseName(path)}
+                  <button aria-label={t.returnFile} title={t.returnFile} onclick={() => draft.removeFile(path)}>
+                    <Icon name="close" size={10} />
+                  </button>
+                </span>
+              {/each}
+            </div>
+          </div>
+        {/each}
+      </div>
+{/snippet}
 
 <style>
   .panel {
@@ -321,6 +298,18 @@
     flex: 1;
     overflow: auto;
     padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .lead {
+    margin: 0;
+    padding: 10px 12px;
+    font-size: 0.95em;
+    color: var(--text-muted);
+    background: var(--surface-2);
+    border-radius: var(--radius-sm);
   }
 
   .stack {
@@ -397,6 +386,75 @@
     color: var(--text-faint);
   }
 
+  .add {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 38px;
+    border: 1px solid var(--accent-soft-line);
+    border-radius: var(--radius-sm);
+    background: var(--accent-soft);
+    color: var(--text);
+    font-weight: 600;
+    transition:
+      border-color var(--dur-fast),
+      opacity var(--dur-fast);
+  }
+
+  .add:hover:not(:disabled) {
+    border-color: var(--accent);
+  }
+
+  .add:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  .quick {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--text-faint);
+  }
+
+  .chip {
+    padding: 4px 10px;
+    font-size: 12px;
+    color: var(--text-muted);
+    background: transparent;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-pill);
+  }
+
+  .chip:hover:not(:disabled) {
+    color: var(--text);
+    border-color: var(--line-focus);
+  }
+
+  .chip:disabled {
+    opacity: 0.5;
+  }
+
+  .queue {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .queue-title {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-faint);
+  }
+
+
   .group {
     display: flex;
     flex-direction: column;
@@ -405,20 +463,12 @@
     background: var(--bg-sunken);
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-md);
-    transition:
-      border-color var(--dur-fast),
-      background-color var(--dur-fast);
-  }
-
-  .group.target {
-    border-color: var(--accent);
-    background: var(--selected);
   }
 
   .group-head {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
   }
 
   .group-head input {
@@ -431,80 +481,83 @@
   }
 
   .idx {
+    width: 18px;
     font-size: 11px;
     color: var(--accent-text);
   }
 
   .x {
     display: flex;
-    padding: 2px;
+    padding: 3px;
     border: 0;
+    border-radius: 5px;
     background: transparent;
     color: var(--text-faint);
   }
 
-  .x:hover {
+  .x:hover:not(:disabled) {
+    color: var(--text);
+    background: var(--surface-2);
+  }
+
+  .x.danger:hover {
     color: var(--danger);
+  }
+
+  .x:disabled {
+    opacity: 0.3;
+  }
+
+  .up {
+    display: flex;
+    transform: rotate(180deg);
   }
 
   .chips {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
-    min-height: 26px;
   }
 
   .file-chip {
-    padding: 3px 8px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 4px 2px 8px;
     font-size: 11.5px;
     color: var(--text-2);
     background: var(--surface);
     border: 1px solid var(--line-strong);
     border-radius: 6px;
-    cursor: grab;
-    touch-action: none;
-    transition:
-      transform var(--dur-fast) var(--ease-out),
-      opacity var(--dur-fast);
   }
 
-  .file-chip.lifted {
-    opacity: 0.5;
-    transform: scale(0.96);
-    cursor: grabbing;
-  }
-
-  .actions {
+  .file-chip button {
     display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-
-  .chip {
-    padding: 5px 10px;
-    font-size: 12px;
-    color: var(--text-muted);
+    padding: 2px;
+    border: 0;
+    border-radius: 4px;
     background: transparent;
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius-pill);
+    color: var(--text-faint);
   }
 
-  .chip:hover {
-    color: var(--text);
-    border-color: var(--line-focus);
+  .file-chip button:hover {
+    color: var(--danger);
+  }
+
+  .foot.split {
+    flex-direction: column;
   }
 
   .foot {
     display: flex;
-    flex-wrap: wrap;
     gap: 8px;
     padding: 12px 14px;
     border-top: 1px solid var(--line);
   }
 
   .primary {
-    flex: 1 1 200px;
-    height: 42px;
+    flex: 1;
+    min-height: 42px;
     display: flex;
     align-items: center;
     justify-content: center;

@@ -10,7 +10,18 @@
   type Filter = "pending" | "changed" | "added" | "deleted" | "conflicts" | "all";
   type Sort = "path" | "name" | "status" | "size";
 
-  let { files, selected }: { files: FileChange[]; selected: SvelteSet<string> } = $props();
+  let {
+    files,
+    selected,
+    assigned = new Map(),
+    onunassign,
+  }: {
+    files: FileChange[];
+    selected: SvelteSet<string>;
+    /** Files already placed in a queued commit, with the commit number. */
+    assigned?: Map<string, number>;
+    onunassign?: (path: string) => void;
+  } = $props();
 
   const t = $derived(i18n.t.files);
 
@@ -25,7 +36,10 @@
 
   const isNew = (k: ChangeKind) => k === "added" || k === "untracked";
   const isChange = (f: FileChange) => f.kind !== "unchanged";
+  /** A file can be ticked when it has changes and is not already in a queued commit. */
+  const pickable = (f: FileChange) => isChange(f) && !assigned.has(f.path);
   const changes = $derived(files.filter(isChange));
+  const pickableCount = $derived(changes.filter((f) => !assigned.has(f.path)).length);
 
   const counts = $derived({
     all: files.length,
@@ -100,7 +114,7 @@
     return list.map((change) => ({ node: { type: "file", name: change.path, path: change.path, change }, depth: 0 }));
   });
 
-  const visibleChanges = $derived(visible.filter(isChange));
+  const visibleChanges = $derived(visible.filter(pickable));
   const selectedVisible = $derived(visibleChanges.filter((f) => selected.has(f.path)).length);
   const allChecked = $derived(visibleChanges.length > 0 && selectedVisible === visibleChanges.length);
   const someChecked = $derived(selectedVisible > 0 && !allChecked);
@@ -111,7 +125,7 @@
   }
 
   function toggleFolder(folderFiles: FileChange[]) {
-    const pending = folderFiles.filter(isChange);
+    const pending = folderFiles.filter(pickable);
     const all = pending.every((f) => selected.has(f.path));
     pending.forEach((f) => (all ? selected.delete(f.path) : selected.add(f.path)));
   }
@@ -198,7 +212,8 @@
           onchange={toggleAll}
           aria-label={t.selectAll}
         />
-        <span>{fmt(t.selected, { n: selected.size, total: changes.length })}</span>
+        <span>{fmt(t.selected, { n: selected.size, total: pickableCount })}</span>
+        {#if assigned.size}<span class="queued">{fmt(t.queued, { n: assigned.size })}</span>{/if}
         <span class="grow"></span>
         <span>{t.pickHint}</span>
       {:else}
@@ -212,7 +227,7 @@
       {#each rows as row (row.node.path + row.node.type)}
         {#if row.node.type === "folder"}
           {@const folder = row.node}
-          {@const pending = folder.files.filter(isChange).length}
+          {@const pending = folder.files.filter(pickable).length}
           {@const n = folder.files.filter((f) => selected.has(f.path)).length}
           <div class="row" class:dim={pending === 0} style:padding-left="{12 + row.depth * 22}px">
             {#if pending === 0}
@@ -249,6 +264,15 @@
           >
             {#if unchanged}
               <span class="no-check"></span>
+            {:else if assigned.has(change.path)}
+              <button
+                class="slot mono"
+                title={i18n.t.commit.returnFile}
+                aria-label={`${change.path}: ${fmt(i18n.t.commit.inCommit, { n: assigned.get(change.path) ?? 0 })}`}
+                onclick={() => onunassign?.(change.path)}
+              >
+                {assigned.get(change.path)}
+              </button>
             {:else}
               <input
                 type="checkbox"
@@ -413,6 +437,28 @@
 
   .row.dim {
     color: var(--text-muted);
+  }
+
+  .slot {
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    display: grid;
+    place-items: center;
+    font-size: 10.5px;
+    font-weight: 700;
+    border: 0;
+    border-radius: 5px;
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+
+  .slot:hover {
+    background: var(--danger);
+  }
+
+  .queued {
+    color: var(--accent-text);
   }
 
   .no-check {
