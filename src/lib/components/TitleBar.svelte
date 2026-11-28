@@ -5,6 +5,7 @@
   import Logo from "./Logo.svelte";
   import { i18n } from "$lib/i18n/index.svelte";
   import { settings } from "$lib/stores/settings.svelte";
+  import { ui } from "$lib/stores/ui.svelte";
 
   let { breadcrumb }: { breadcrumb?: Snippet } = $props();
 
@@ -62,6 +63,15 @@
     </button>
     <button class="tool lang" onclick={() => settings.setLocale(i18n.locale === "ru" ? "en" : "ru")}>
       {i18n.locale.toUpperCase()}
+    </button>
+    <button
+      class="tool"
+      class:on={ui.settingsOpen}
+      aria-label={i18n.t.settings.open}
+      title={i18n.t.settings.open}
+      onclick={() => ui.toggleSettings()}
+    >
+      <Icon name="settings" size={15} />
     </button>
   </div>
 
@@ -177,6 +187,12 @@
   .tool:hover {
     color: var(--text);
     border-color: var(--line-focus);
+  }
+
+  .tool.on {
+    color: var(--accent-text);
+    border-color: var(--accent-soft-line);
+    background: var(--accent-soft);
   }
 
   .lang {
