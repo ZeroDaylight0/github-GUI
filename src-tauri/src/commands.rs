@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use crate::error::{Error, Result};
-use crate::git::{branches, commit, files, history, repo, runner, status};
+use crate::git::{branches, cmdlog, commit, files, history, repo, runner, stash, status};
 
 /// Runs blocking git work off the async runtime so the UI never waits on the main thread.
 async fn blocking<T, F>(f: F) -> Result<T>
@@ -81,6 +81,16 @@ pub async fn branch_checkout(path: PathBuf, name: String) -> Result<()> {
 #[tauri::command]
 pub async fn branch_create(path: PathBuf, name: String, checkout: bool) -> Result<()> {
     blocking(move || branches::create(&path, &name, checkout)).await
+}
+
+#[tauri::command]
+pub async fn repo_stashes(path: PathBuf) -> Result<Vec<stash::Stash>> {
+    blocking(move || stash::list(&path)).await
+}
+
+#[tauri::command]
+pub fn git_command_log() -> Vec<cmdlog::Entry> {
+    cmdlog::entries()
 }
 
 #[tauri::command]

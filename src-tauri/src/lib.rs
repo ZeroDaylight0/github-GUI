@@ -4,6 +4,8 @@ mod git;
 mod tray;
 mod watcher;
 
+use tauri::Emitter;
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -12,6 +14,10 @@ pub fn run() {
         .setup(|app| {
             tray::create(app.handle())?;
             watcher::init(app.handle());
+            let handle = app.handle().clone();
+            git::cmdlog::set_sink(Box::new(move |entry| {
+                let _ = handle.emit("git-command", entry);
+            }));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -26,9 +32,11 @@ pub fn run() {
             commands::commit_files,
             commands::commit_diff,
             commands::repo_branches,
+            commands::repo_stashes,
             commands::branch_checkout,
             commands::branch_create,
             commands::branch_delete,
+            commands::git_command_log,
             watcher::watch_repo,
             watcher::unwatch_repo,
         ])
