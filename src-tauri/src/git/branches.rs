@@ -81,13 +81,20 @@ pub fn checkout(repo: &Path, name: &str) -> Result<()> {
     Ok(())
 }
 
-pub fn create(repo: &Path, name: &str, checkout: bool) -> Result<()> {
+pub fn create(repo: &Path, name: &str, checkout: bool, start: Option<&str>) -> Result<()> {
     validate(repo, name)?;
-    if checkout {
-        run(repo, &["switch", "-c", name])?;
-    } else {
-        run(repo, &["branch", name])?;
+    if let Some(s) = start {
+        if s.is_empty() || s.starts_with('-') {
+            return Err(Error::Other(format!("Invalid start point: {s}")));
+        }
     }
+    let mut args = if checkout {
+        vec!["switch", "-c", name]
+    } else {
+        vec!["branch", name]
+    };
+    args.extend(start);
+    run(repo, &args)?;
     Ok(())
 }
 
@@ -113,7 +120,7 @@ mod tests {
         run(p, &["add", "."]).unwrap();
         run(p, &["commit", "-m", "init"]).unwrap();
 
-        create(p, "feature/x", true).unwrap();
+        create(p, "feature/x", true, None).unwrap();
         let b = list(p).unwrap();
         assert!(b.iter().any(|b| b.name == "feature/x" && b.current));
 
@@ -121,7 +128,7 @@ mod tests {
         delete(p, "feature/x", false).unwrap();
         assert_eq!(list(p).unwrap().len(), 1);
 
-        assert!(create(p, "--force", false).is_err());
-        assert!(create(p, "bad..name", false).is_err());
+        assert!(create(p, "--force", false, None).is_err());
+        assert!(create(p, "bad..name", false, None).is_err());
     }
 }

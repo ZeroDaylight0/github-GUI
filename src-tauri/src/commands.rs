@@ -95,8 +95,13 @@ pub async fn branch_checkout(path: PathBuf, name: String) -> Result<()> {
 }
 
 #[tauri::command]
-pub async fn branch_create(path: PathBuf, name: String, checkout: bool) -> Result<()> {
-    blocking(move || branches::create(&path, &name, checkout)).await
+pub async fn branch_create(
+    path: PathBuf,
+    name: String,
+    checkout: bool,
+    start: Option<String>,
+) -> Result<()> {
+    blocking(move || branches::create(&path, &name, checkout, start.as_deref())).await
 }
 
 #[tauri::command]

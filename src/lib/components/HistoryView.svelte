@@ -3,6 +3,84 @@
   import { i18n, fmt } from "$lib/i18n/index.svelte";
   import { layoutGraph } from "$lib/git/graph";
   import { project } from "$lib/stores/project.svelte";
+  import { settings } from "$lib/stores/settings.svelte";
+  import { toasts } from "$lib/stores/toasts.svelte";
+  import { openExternal } from "$lib/folders";
+  import type { ResetMode } from "$lib/api";
+  import Icon from "./Icon.svelte";
+  import ConfirmDialog from "./ConfirmDialog.svelte";
+
+  const h = $derived(i18n.t.hub);
+  let menu = $state<{ c: Commit; x: number; y: number } | null>(null);
+  let ask = $state<{ title: string; text: string; confirm: string; run: () => void } | null>(null);
+  let naming = $state<{ c: Commit; kind: "tag" | "branch" } | null>(null);
+  let newName = $state("");
+
+  function openMenu(e: MouseEvent, c: Commit) {
+    e.preventDefault();
+    const x = Math.min(e.clientX, window.innerWidth - 240);
+    const y = Math.min(e.clientY, window.innerHeight - 340);
+    menu = { c, x, y };
+  }
+
+  function guard(title: string, text: string, confirm: string, run: () => void) {
+    if (settings.confirmDangerous) ask = { title, text, confirm, run };
+    else run();
+  }
+
+  const short = (c: Commit) => c.oid.slice(0, 7);
+  const isHead = (c: Commit) => commits[0]?.oid === c.oid && (project.status?.branch.oid ?? "").length > 0 && c.oid.startsWith(project.status!.branch.oid!);
+
+  async function act(kind: string, c: Commit, mode?: ResetMode) {
+    menu = null;
+    const path = project.repo!.path;
+    switch (kind) {
+      case "copy":
+        await navigator.clipboard?.writeText(c.oid);
+        toasts.ok(fmt(h.copiedSha, { sha: short(c) }));
+        break;
+      case "web": {
+        const r = await api.hostingRepo(path).catch(() => null);
+        if (r) openExternal(`${r.webUrl}/commit/${c.oid}`);
+        break;
+      }
+      case "cherry":
+        await project.op(h.opFailed, (p) => api.commitCherryPick(p, c.oid), fmt(h.cherryDone, { sha: short(c) }));
+        break;
+      case "revert":
+        guard(h.revertTitle, fmt(h.revertText, { subject: c.subject }), h.revert, () =>
+          project.op(h.opFailed, (p) => api.commitRevert(p, c.oid), fmt(h.revertDone, { sha: short(c) })),
+        );
+        break;
+      case "reset":
+        guard(
+          h.resetTitle,
+          fmt(mode === "hard" ? h.resetHardText : h.resetText, { sha: short(c) }),
+          h.reset,
+          () => project.op(h.opFailed, (p) => api.repoReset(p, c.oid, mode!), fmt(h.resetDone, { sha: short(c) })),
+        );
+        break;
+      case "undo":
+        await project.op(h.undoFailed, (p) => api.commitUndo(p), h.undone);
+        break;
+      case "tag":
+      case "branch":
+        naming = { c, kind };
+        newName = "";
+        break;
+    }
+    void path;
+  }
+
+  async function createNamed(e: Event) {
+    e.preventDefault();
+    if (!naming || !newName.trim()) return;
+    const { c, kind } = naming;
+    const name = newName.trim();
+    naming = null;
+    if (kind === "tag") await project.op(h.tagFailed, (p) => api.tagCreate(p, name, c.oid), fmt(h.tagCreated, { name }));
+    else await project.op(h.opFailed, (p) => api.branchCreate(p, name, true, c.oid), fmt(h.branchCreated, { name }));
+  }
 
   const t = $derived(i18n.t.advanced);
   const LANE = 16;
@@ -24,6 +102,7 @@
   $effect(() => {
     const path = project.repo?.path;
     void project.status;
+    void project.revision;
     if (!path) return;
     api.repoLog(path).then(
       (list) => {
@@ -78,6 +157,44 @@
   }
 </script>
 
+{#if menu}
+  {@const c = menu.c}
+  <div class="catcher" role="presentation" onpointerdown={() => (menu = null)} oncontextmenu={(e) => (e.preventDefault(), (menu = null))}></div>
+  <div class="menu" role="menu" style:left="{menu.x}px" style:top="{menu.y}px">
+    <button role="menuitem" onclick={() => act("copy", c)}><Icon name="copy" size={14} />{h.copySha}</button>
+    {#if project.repo?.remotes.length}<button role="menuitem" onclick={() => act("web", c)}><Icon name="external" size={14} />{h.openCommitWeb}</button>{/if}
+    <hr />
+    <button role="menuitem" onclick={() => act("branch", c)}><Icon name="branch" size={14} />{h.branchHere}</button>
+    <button role="menuitem" onclick={() => act("tag", c)}><Icon name="tag" size={14} />{h.tagHere}</button>
+    <hr />
+    <button role="menuitem" onclick={() => act("cherry", c)}><Icon name="check" size={14} />{h.cherryPick}</button>
+    <button role="menuitem" onclick={() => act("revert", c)}><Icon name="undo" size={14} />{h.revert}</button>
+    {#if isHead(c)}<button role="menuitem" onclick={() => act("undo", c)}><Icon name="undo" size={14} />{h.undoCommit}</button>{/if}
+    <hr />
+    <button role="menuitem" onclick={() => act("reset", c, "soft")}>{h.resetSoft}</button>
+    <button role="menuitem" onclick={() => act("reset", c, "mixed")}>{h.resetMixed}</button>
+    <button role="menuitem" class="danger" onclick={() => act("reset", c, "hard")}>{h.resetHard}</button>
+  </div>
+{/if}
+{#if ask}
+  {@const a = ask}
+  <ConfirmDialog title={a.title} text={a.text} confirm={a.confirm} danger onconfirm={a.run} onclose={() => (ask = null)} />
+{/if}
+{#if naming}
+  <div class="backdrop" role="presentation" onpointerdown={(e) => e.target === e.currentTarget && (naming = null)}>
+    <form class="dialog name-dialog" onsubmit={createNamed}>
+      <h2>{naming.kind === "tag" ? h.tagHere : h.branchHere}</h2>
+      <p class="muted mono">{naming.c.oid.slice(0, 7)} · {naming.c.subject}</p>
+      <!-- svelte-ignore a11y_autofocus -->
+      <input class="input mono" bind:value={newName} autofocus placeholder={naming.kind === "tag" ? "v1.0.0" : "feature/name"} />
+      <div class="dialog-actions">
+        <button type="button" class="btn" onclick={() => (naming = null)}>{i18n.t.common.cancel}</button>
+        <button class="btn primary" disabled={!newName.trim()}>{h.create}</button>
+      </div>
+    </form>
+  </div>
+{/if}
+
 <div class="history">
   <section class="list" aria-label={t.history}>
     {#if error}
@@ -86,11 +203,13 @@
       <div class="empty">{t.noCommits}</div>
     {:else}
       {#each rows as row (row.commit.oid)}
-        <button class="commit" class:active={selected?.oid === row.commit.oid} onclick={() => pick(row.commit)}>
+        <button class="commit" class:active={selected?.oid === row.commit.oid} onclick={() => pick(row.commit)} oncontextmenu={(e) => openMenu(e, row.commit)}>
           <svg width={graphWidth} height={ROW} aria-hidden="true">
             {#each row.segments as s, i (i)}
               <path
-                d="M {s.x1 * LANE + 12} {s.y1 * ROW} L {s.x2 * LANE + 12} {s.y2 * ROW}"
+                d={s.x1 === s.x2
+                  ? `M ${s.x1 * LANE + 12} ${s.y1 * ROW} L ${s.x2 * LANE + 12} ${s.y2 * ROW}`
+                  : `M ${s.x1 * LANE + 12} ${s.y1 * ROW} C ${s.x1 * LANE + 12} ${((s.y1 + s.y2) / 2) * ROW}, ${s.x2 * LANE + 12} ${((s.y1 + s.y2) / 2) * ROW}, ${s.x2 * LANE + 12} ${s.y2 * ROW}`}
                 stroke={colorOf(s.color)}
                 stroke-width="2"
                 stroke-linecap="round"
@@ -128,7 +247,10 @@
       <div class="empty">{t.pickCommit}</div>
     {:else}
       <header class="detail-head">
-        <div class="detail-title">{selected.subject}</div>
+        <div class="detail-title-row">
+          <div class="detail-title">{selected.subject}</div>
+          <button class="btn small icon" aria-label={h.commitActions} title={h.commitActions} onclick={(e) => openMenu(e, selected!)}><Icon name="more" size={14} /></button>
+        </div>
         <div class="detail-meta">
           <span class="mono">{selected.oid.slice(0, 7)}</span>
           <span>{selected.author}</span>
@@ -167,6 +289,27 @@
 </div>
 
 <style>
+  .catcher {
+    position: fixed;
+    inset: 0;
+    z-index: 599;
+  }
+
+  .detail-title-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .detail-title-row .detail-title {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .name-dialog {
+    width: min(420px, 100%);
+  }
+
   .history {
     flex: 1;
     min-height: 0;

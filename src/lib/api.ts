@@ -255,8 +255,8 @@ const real = {
   repoLog: (path: string, limit = 400) => invoke<Commit[]>("repo_log", { path, limit }),
   repoBranches: (path: string) => invoke<Branch[]>("repo_branches", { path }),
   branchCheckout: (path: string, name: string) => invoke<void>("branch_checkout", { path, name }),
-  branchCreate: (path: string, name: string, checkout: boolean) =>
-    invoke<void>("branch_create", { path, name, checkout }),
+  branchCreate: (path: string, name: string, checkout: boolean, start?: string) =>
+    invoke<void>("branch_create", { path, name, checkout, start }),
   branchDelete: (path: string, name: string, force: boolean) =>
     invoke<void>("branch_delete", { path, name, force }),
   commitFiles: (path: string, oid: string) => invoke<CommitFile[]>("commit_files", { path, oid }),
