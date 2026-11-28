@@ -109,7 +109,7 @@
         if (name.trim()) create();
       }}
     >
-      <label class="field">
+      <label class="new-branch">
         <span class="sr-only">{t.branchName}</span>
         <Icon name="branch" />
         <input class="mono" placeholder={t.newBranch} bind:value={name} />
@@ -132,7 +132,6 @@
           <span class="meta">{fmt(t.tracks, { name: b.upstream })}</span>
         {/if}
         <span class="grow"></span>
-        <span class="mono meta">{b.oid}</span>
         {#if !b.current}
           <button class="ghost" disabled={busy} onclick={() => checkout(b)}>{t.switchTo}</button>
           <button class="ghost" disabled={busy} onclick={() => merge(b)} use:tip={h.mergeHint}>{h.mergeInto}</button>
@@ -141,6 +140,7 @@
             {t.delete}
           </button>
         {/if}
+        <span class="mono meta oid">{b.oid}</span>
       </div>
       {#if confirming === b.name}
         <div class="confirm">{fmt(t.confirmDelete, { name: b.name })}</div>
@@ -156,8 +156,8 @@
           <span class="dot"></span>
           <span class="mono name muted">{b.name}</span>
           <span class="grow"></span>
-          <span class="mono meta">{b.oid}</span>
           <button class="ghost" disabled={busy} onclick={() => checkout(b)}>{t.switchTo}</button>
+          <span class="mono meta oid">{b.oid}</span>
         </div>
       {/each}
     {/if}
@@ -187,7 +187,7 @@
     margin-bottom: 8px;
   }
 
-  .field {
+  .new-branch {
     flex: 1;
     display: flex;
     align-items: center;
@@ -200,11 +200,14 @@
     border-radius: var(--radius-sm);
   }
 
-  .field:focus-within {
+  .new-branch:focus-within {
     border-color: var(--accent);
   }
 
-  .field input {
+  .new-branch input {
+    min-width: 0;
+    height: 100%;
+    padding: 0;
     flex: 1;
     border: 0;
     outline: 0;
@@ -281,6 +284,12 @@
   .meta {
     font-size: 11.5px;
     color: var(--text-faint);
+  }
+
+  .oid {
+    flex: none;
+    width: 62px;
+    text-align: right;
   }
 
   .grow {
