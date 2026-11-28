@@ -20,12 +20,14 @@
   let cloneUrl = $state("");
   let cloning = $state(false);
 
-  onMount(() => {
+  function checkGit() {
     api
       .gitInfo()
       .then((g) => (git = g))
       .catch(() => (git = null));
-  });
+  }
+
+  onMount(checkGit);
 
   const greeting = $derived.by(() => {
     const hour = new Date().getHours();
@@ -62,6 +64,9 @@
 </script>
 
 {#if cloneOpen}<CloneDialog onclose={() => (cloneOpen = false)} />{/if}
+
+<!-- After installing Git in another window, coming back here finds it. -->
+<svelte:window onfocus={() => git === null && checkGit()} />
 
 <div class="welcome">
   <div class="layout">
@@ -158,7 +163,10 @@
           <div class="mono path-line" use:tip={git.path}>{git.path}</div>
         {:else}
           <p class="card-hint">{h.gitMissingHint}</p>
-          <button class="secondary" onclick={() => openExternal("https://git-scm.com/downloads")}>{h.installGit}</button>
+          <div class="git-actions">
+            <button class="secondary" onclick={() => openExternal("https://git-scm.com/downloads")}>{h.installGit}</button>
+            <button class="secondary" onclick={checkGit}>{h.checkAgain}</button>
+          </div>
         {/if}
       </section>
 
@@ -316,6 +324,12 @@
 
   .card-title :global(svg) {
     color: var(--accent-text);
+  }
+
+  .git-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
   }
 
   .card-hint {

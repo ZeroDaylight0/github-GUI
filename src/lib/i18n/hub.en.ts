@@ -463,4 +463,5 @@ export const hubEn: HubDictionary = {
   autoFetchHint: "Quietly check the server so the ahead and behind counters stay fresh. Paused when offline or minimized",
   autoFetchOff: "Off",
   minutes: "{n} min",
+  checkAgain: "Check again",
 };

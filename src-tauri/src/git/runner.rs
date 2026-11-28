@@ -15,7 +15,7 @@ pub struct GitBinary {
     pub source: &'static str,
 }
 
-static GIT: OnceLock<Option<GitBinary>> = OnceLock::new();
+static GIT: OnceLock<GitBinary> = OnceLock::new();
 
 fn probe(path: &Path, source: &'static str) -> Option<GitBinary> {
     let out = base_command(path).arg("--version").output().ok()?;
@@ -52,17 +52,62 @@ fn locate() -> Option<GitBinary> {
     {
         return Some(found);
     }
+    // Git installed while Grafit runs is not on this process's PATH yet: try the usual folders.
+    for dir in installed_candidates() {
+        if let Some(found) = probe(&dir, "system") {
+            return Some(found);
+        }
+    }
     bundled_candidate().and_then(|p| probe(&p, "bundled"))
 }
 
+fn installed_candidates() -> Vec<PathBuf> {
+    let mut v = Vec::new();
+    if cfg!(windows) {
+        for var in ["ProgramFiles", "ProgramW6432", "ProgramFiles(x86)"] {
+            if let Some(base) = std::env::var_os(var) {
+                v.push(PathBuf::from(base).join("Git").join("cmd").join("git.exe"));
+            }
+        }
+        if let Some(local) = dirs::data_local_dir() {
+            v.push(
+                local
+                    .join("Programs")
+                    .join("Git")
+                    .join("cmd")
+                    .join("git.exe"),
+            );
+        }
+    } else {
+        for p in [
+            "/usr/bin/git",
+            "/usr/local/bin/git",
+            "/opt/homebrew/bin/git",
+        ] {
+            v.push(PathBuf::from(p));
+        }
+    }
+    v.retain(|p| p.exists());
+    v
+}
+
+/// The git Grafit uses. Once found it is kept; while it is missing every call looks again,
+/// so installing Git while Grafit is open works without a restart.
 pub fn git_binary() -> Option<&'static GitBinary> {
-    GIT.get_or_init(locate).as_ref()
+    if let Some(g) = GIT.get() {
+        return Some(g);
+    }
+    let found = locate()?;
+    Some(GIT.get_or_init(|| found))
 }
 
 fn base_command(git: &Path) -> Command {
     let mut cmd = Command::new(git);
     // Never block on an interactive credential prompt in a GUI process.
     cmd.env("GIT_TERMINAL_PROMPT", "0");
+    // Status refreshes must not take index.lock, or a git command the user runs in a
+    // terminal at the same moment fails with "index.lock exists".
+    cmd.env("GIT_OPTIONAL_LOCKS", "0");
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

@@ -460,6 +460,7 @@ export const hubRu = {
   autoFetchHint: "Тихо проверять сервер, чтобы счётчики «впереди / позади» были свежими. Не работает в офлайн-режиме и когда окно свёрнуто",
   autoFetchOff: "Выкл",
   minutes: "{n} мин",
+  checkAgain: "Проверить снова",
 } as const;
 
 type Widen<T> = { [K in keyof T]: T[K] extends string ? string : Widen<T[K]> };
