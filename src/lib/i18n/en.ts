@@ -88,7 +88,7 @@ export const en: Dictionary = {
     secret: "looks like passwords or keys, not pushing",
     toGitignore: "Add to .gitignore",
     big: "{size} · needs Git LFS",
-    files: "{n} files",
+    files: "{n} file|{n} files",
   },
   commit: {
     how: "How to commit",

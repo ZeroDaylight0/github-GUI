@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { SvelteSet } from "svelte/reactivity";
   import type { ChangeKind, FileChange } from "$lib/api";
-  import { i18n, fmt, formatSize } from "$lib/i18n/index.svelte";
+  import { i18n, fmt, formatSize, plural } from "$lib/i18n/index.svelte";
   import { buildTree, flatten, type Row, type TreeFolder } from "$lib/git/tree";
   import { looksSecret, needsLfs } from "$lib/git/checks";
   import Icon from "./Icon.svelte";
@@ -201,7 +201,7 @@
       {:else}
         <span class="clean"><Icon name="check" size={14} />{t.clean}</span>
         <span class="grow"></span>
-        <span>{fmt(t.files, { n: files.length })}</span>
+        <span>{plural(t.files, files.length, i18n.locale)}</span>
       {/if}
     </div>
 
@@ -229,7 +229,7 @@
               <span class="name strong">{folder.name}</span>
             </button>
             <span class="mono meta">
-              {#if pending > 0}<span class="pending">{pending}</span> / {/if}{fmt(t.files, { n: folder.files.length })}
+              {#if pending > 0}<span class="pending">{pending}</span>&nbsp;/&nbsp;{/if}{plural(t.files, folder.files.length, i18n.locale)}
             </span>
             <span></span>
           </div>

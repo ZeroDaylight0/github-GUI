@@ -86,7 +86,7 @@ export const ru = {
     secret: "похоже на пароли и ключи, не отправляем",
     toGitignore: "В .gitignore",
     big: "{size} · нужен Git LFS",
-    files: "{n} файлов",
+    files: "{n} файл|{n} файла|{n} файлов",
   },
   commit: {
     how: "Как закоммитить",

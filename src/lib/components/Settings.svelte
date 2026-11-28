@@ -79,12 +79,18 @@
           <div class="themes">
             {#each themes as th (th.id)}
               <button class="theme" class:active={settings.theme === th.id} onclick={() => settings.setTheme(th.id)}>
-                <span class="preview {th.id}">
-                  <span class="pv-bar"></span>
-                  <span class="pv-side"></span>
-                  <span class="pv-card"></span>
-                  <span class="pv-accent"></span>
-                </span>
+                <svg class="preview" viewBox="0 0 200 96" preserveAspectRatio="none" aria-hidden="true">
+                  {#if th.id === "system"}
+                    <rect width="200" height="96" fill="#0b0910" />
+                    <polygon points="110,0 200,0 200,96 80,96" fill="#f5f3f9" />
+                  {:else}
+                    <rect width="200" height="96" fill={th.id === "light" ? "#f5f3f9" : "#0b0910"} />
+                  {/if}
+                  <rect width="200" height="12" fill="rgb(127 110 160 / 0.2)" />
+                  <rect y="12" width="52" height="84" fill="rgb(127 110 160 / 0.12)" />
+                  <rect x="68" y="22" width="116" height="40" rx="5" fill="rgb(127 110 160 / 0.25)" />
+                  <rect x="124" y="74" width="60" height="12" rx="4" fill={th.id === "light" ? "#5b2bc9" : "#7b4cf5"} />
+                </svg>
                 <span class="theme-name">{th.label()}</span>
               </button>
             {/each}
@@ -323,59 +329,10 @@
   }
 
   .preview {
-    position: relative;
+    display: block;
+    width: 100%;
     height: 96px;
     border-radius: 8px;
-    overflow: hidden;
-    background: #0b0910;
-  }
-
-  .preview.light {
-    background: #f5f3f9;
-  }
-
-  .preview.system {
-    background: linear-gradient(105deg, #0b0910 50%, #f5f3f9 50%);
-  }
-
-  .pv-bar {
-    position: absolute;
-    inset: 0 0 auto 0;
-    height: 12px;
-    background: rgb(127 110 160 / 0.18);
-  }
-
-  .pv-side {
-    position: absolute;
-    top: 12px;
-    bottom: 0;
-    left: 0;
-    width: 26%;
-    background: rgb(127 110 160 / 0.12);
-  }
-
-  .pv-card {
-    position: absolute;
-    top: 22px;
-    left: 34%;
-    right: 8%;
-    height: 40px;
-    border-radius: 5px;
-    background: rgb(127 110 160 / 0.22);
-  }
-
-  .pv-accent {
-    position: absolute;
-    bottom: 10px;
-    right: 8%;
-    width: 30%;
-    height: 12px;
-    border-radius: 4px;
-    background: #7b4cf5;
-  }
-
-  .preview.light .pv-accent {
-    background: #5b2bc9;
   }
 
   .soon {

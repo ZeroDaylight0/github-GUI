@@ -179,7 +179,9 @@
   .view {
     flex: 1;
     min-width: 0;
+    min-height: 0;
     display: flex;
+    overflow: hidden;
   }
 
   .side {
@@ -260,6 +262,8 @@
   .main {
     flex: 1;
     min-width: 0;
+    min-height: 0;
+    overflow: hidden;
     display: flex;
     flex-direction: column;
     gap: 16px;
@@ -469,7 +473,14 @@
     flex: 1;
     min-height: 0;
     display: flex;
-    flex-wrap: wrap;
     gap: 16px;
+  }
+
+  /* Narrow windows stack the panels; the column then scrolls instead of the whole app. */
+  @media (max-width: 1020px) {
+    .work {
+      flex-direction: column;
+      overflow: auto;
+    }
   }
 </style>

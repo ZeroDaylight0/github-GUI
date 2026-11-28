@@ -27,6 +27,17 @@ export function fmt(template: string, vars: Record<string, string | number>): st
   return template.replace(/\{(\w+)\}/g, (m, key: string) => (key in vars ? String(vars[key]) : m));
 }
 
+/**
+ * Picks a plural form from "one|few|many" (Russian) or "one|other" (English), then fills {n}.
+ */
+export function plural(forms: string, n: number, locale: Locale): string {
+  const list = forms.split("|");
+  const rule = new Intl.PluralRules(locale).select(n);
+  const order = locale === "ru" ? ["one", "few", "many"] : ["one", "other"];
+  const idx = Math.max(0, order.indexOf(rule));
+  return fmt(list[Math.min(idx, list.length - 1)], { n });
+}
+
 export function formatSize(bytes: number, locale: Locale): string {
   const units = locale === "ru" ? ["Б", "КБ", "МБ", "ГБ"] : ["B", "KB", "MB", "GB"];
   let value = bytes;
