@@ -29,7 +29,9 @@ export type ChangeKind =
   | "copied"
   | "untracked"
   | "conflicted"
-  | "typechanged";
+  | "typechanged"
+  /** UI only: a project file with no pending change. */
+  | "unchanged";
 
 export interface FileChange {
   path: string;
@@ -75,4 +77,5 @@ export const api = {
   repoInit: (path: string, defaultBranch = "main") =>
     invoke<RepoInfo>("repo_init", { path, defaultBranch }),
   repoStatus: (path: string) => invoke<Status>("repo_status", { path }),
+  repoFiles: (path: string) => invoke<string[]>("repo_files", { path }),
 };

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { SvelteSet } from "svelte/reactivity";
   import { fade, fly } from "svelte/transition";
-  import { api, type CommitPlan } from "$lib/api";
+  import { api, type CommitPlan, type FileChange } from "$lib/api";
   import { i18n, fmt } from "$lib/i18n/index.svelte";
   import { project } from "$lib/stores/project.svelte";
   import { looksSecret } from "$lib/git/checks";
@@ -14,6 +14,15 @@
 
   const repo = $derived(project.repo!);
   const files = $derived(project.status?.files ?? []);
+
+  // The whole project: pending changes plus every other file, shown as unchanged.
+  const entries = $derived.by((): FileChange[] => {
+    const changed = new Set(files.map((f) => f.path));
+    const rest: FileChange[] = project.allFiles
+      .filter((p) => !changed.has(p))
+      .map((path) => ({ path, origPath: null, kind: "unchanged", staged: false, unstaged: false, size: null }));
+    return [...files, ...rest];
+  });
   const branch = $derived(project.status?.branch);
   const origin = $derived(repo.remotes.find((r) => r.name === "origin") ?? repo.remotes[0]);
 
@@ -132,7 +141,7 @@
       </section>
     {:else}
       <div class="work">
-        <FileList {files} {selected} />
+        <FileList files={entries} {selected} />
         <CommitPanel bind:this={panel} {files} {selected} {busy} oncommit={commit} />
       </div>
     {/if}

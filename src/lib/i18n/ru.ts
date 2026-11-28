@@ -66,6 +66,8 @@ export const ru = {
   files: {
     title: "Файлы",
     search: "Поиск по файлам и папкам",
+    pending: "С изменениями",
+    emptyFolder: "В папке пока нет файлов",
     changed: "Изменённые",
     added: "Новые",
     deleted: "Удалённые",

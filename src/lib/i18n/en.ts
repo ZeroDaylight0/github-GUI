@@ -68,6 +68,8 @@ export const en: Dictionary = {
   files: {
     title: "Files",
     search: "Search files and folders",
+    pending: "With changes",
+    emptyFolder: "This folder has no files yet",
     changed: "Changed",
     added: "New",
     deleted: "Deleted",

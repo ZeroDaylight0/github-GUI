@@ -22,6 +22,8 @@ function loadRecent(): RecentProject[] {
 class Project {
   repo = $state<RepoInfo | null>(null);
   status = $state<Status | null>(null);
+  /** Every tracked or not-ignored file in the project, changed or not. */
+  allFiles = $state<string[]>([]);
   recent = $state<RecentProject[]>([]);
   loading = $state(false);
   error = $state<string | null>(null);
@@ -50,6 +52,7 @@ class Project {
     try {
       this.repo = await api.repoOpen(path);
       this.status = null;
+      this.allFiles = [];
       this.remember(this.repo);
       this.watch();
       await this.refresh();
@@ -86,8 +89,11 @@ class Project {
       do {
         this.#queued = false;
         const path: string = this.repo.path;
-        const status = await api.repoStatus(path);
-        if (this.repo?.path === path) this.status = status;
+        const [status, files] = await Promise.all([api.repoStatus(path), api.repoFiles(path)]);
+        if (this.repo?.path === path) {
+          this.status = status;
+          this.allFiles = files;
+        }
       } while (this.#queued && this.repo?.isRepo);
     } catch (e) {
       this.error = String(e);

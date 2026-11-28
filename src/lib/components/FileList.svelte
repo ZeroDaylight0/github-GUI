@@ -2,11 +2,11 @@
   import type { SvelteSet } from "svelte/reactivity";
   import type { ChangeKind, FileChange } from "$lib/api";
   import { i18n, fmt, formatSize } from "$lib/i18n/index.svelte";
-  import { buildTree, flatten, type Row } from "$lib/git/tree";
+  import { buildTree, flatten, type Row, type TreeFolder } from "$lib/git/tree";
   import { looksSecret, needsLfs } from "$lib/git/checks";
   import Icon from "./Icon.svelte";
 
-  type Filter = "changed" | "added" | "deleted" | "conflicts" | "all";
+  type Filter = "pending" | "changed" | "added" | "deleted" | "conflicts" | "all";
   type Sort = "path" | "name" | "status" | "size";
 
   let { files, selected }: { files: FileChange[]; selected: SvelteSet<string> } = $props();
@@ -16,12 +16,17 @@
   let query = $state("");
   let filter = $state<Filter>("all");
   let sort = $state<Sort>("path");
-  let collapsed = $state(new Set<string>());
+  // Folders with changes start open, untouched folders start closed; the user's clicks override both.
+  let opened = $state(new Set<string>());
+  let closed = $state(new Set<string>());
 
   const isNew = (k: ChangeKind) => k === "added" || k === "untracked";
+  const isChange = (f: FileChange) => f.kind !== "unchanged";
+  const changes = $derived(files.filter(isChange));
 
   const counts = $derived({
     all: files.length,
+    pending: changes.length,
     changed: files.filter((f) => f.kind === "modified" || f.kind === "renamed" || f.kind === "typechanged").length,
     added: files.filter((f) => isNew(f.kind)).length,
     deleted: files.filter((f) => f.kind === "deleted").length,
@@ -33,6 +38,8 @@
     return files.filter((f) => {
       if (q && !f.path.toLowerCase().includes(q)) return false;
       switch (filter) {
+        case "pending":
+          return isChange(f);
         case "changed":
           return f.kind === "modified" || f.kind === "renamed" || f.kind === "typechanged";
         case "added":
@@ -56,13 +63,31 @@
     untracked: 5,
     copied: 6,
     deleted: 7,
+    unchanged: 8,
   };
 
-  // A tree reads best for browsing; any other sort or a search switches to a flat list.
+  function collapsedSet(root: TreeFolder): Set<string> {
+    const out = new Set<string>();
+    const walk = (folder: TreeFolder) => {
+      for (const c of folder.children) {
+        if (c.type !== "folder") continue;
+        const hasChanges = c.files.some(isChange);
+        if (closed.has(c.path) || (!opened.has(c.path) && !hasChanges)) out.add(c.path);
+        walk(c);
+      }
+    };
+    walk(root);
+    return out;
+  }
+
   const asTree = $derived(sort === "path" && !query.trim());
+  const tree = $derived(asTree ? buildTree(visible) : null);
+  const collapsed = $derived(tree ? collapsedSet(tree) : new Set<string>());
+
+  // A tree reads best for browsing; any other sort or a search switches to a flat list.
 
   const rows: Row[] = $derived.by(() => {
-    if (asTree) return flatten(buildTree(visible), collapsed);
+    if (tree) return flatten(tree, collapsed);
     const list = [...visible];
     const name = (p: string) => p.slice(p.lastIndexOf("/") + 1);
     if (sort === "name") list.sort((a, b) => name(a.path).localeCompare(name(b.path)));
@@ -72,25 +97,35 @@
     return list.map((change) => ({ node: { type: "file", name: change.path, path: change.path, change }, depth: 0 }));
   });
 
-  const selectedVisible = $derived(visible.filter((f) => selected.has(f.path)).length);
-  const allChecked = $derived(visible.length > 0 && selectedVisible === visible.length);
+  const visibleChanges = $derived(visible.filter(isChange));
+  const selectedVisible = $derived(visibleChanges.filter((f) => selected.has(f.path)).length);
+  const allChecked = $derived(visibleChanges.length > 0 && selectedVisible === visibleChanges.length);
   const someChecked = $derived(selectedVisible > 0 && !allChecked);
 
   function toggleAll() {
-    if (allChecked) visible.forEach((f) => selected.delete(f.path));
-    else visible.forEach((f) => !looksSecret(f.path) && selected.add(f.path));
+    if (allChecked) visibleChanges.forEach((f) => selected.delete(f.path));
+    else visibleChanges.forEach((f) => !looksSecret(f.path) && selected.add(f.path));
   }
 
   function toggleFolder(folderFiles: FileChange[]) {
-    const all = folderFiles.every((f) => selected.has(f.path));
-    folderFiles.forEach((f) => (all ? selected.delete(f.path) : selected.add(f.path)));
+    const pending = folderFiles.filter(isChange);
+    const all = pending.every((f) => selected.has(f.path));
+    pending.forEach((f) => (all ? selected.delete(f.path) : selected.add(f.path)));
   }
 
   function toggleCollapse(path: string) {
-    const next = new Set(collapsed);
-    if (next.has(path)) next.delete(path);
-    else next.add(path);
-    collapsed = next;
+    const isClosed = collapsed.has(path);
+    const o = new Set(opened);
+    const c = new Set(closed);
+    if (isClosed) {
+      o.add(path);
+      c.delete(path);
+    } else {
+      c.add(path);
+      o.delete(path);
+    }
+    opened = o;
+    closed = c;
   }
 
   function toggleFile(path: string) {
@@ -107,10 +142,12 @@
     copied: "C",
     conflicted: "!",
     typechanged: "T",
+    unchanged: "",
   };
 
   const filters: { id: Filter; label: () => string }[] = [
     { id: "all", label: () => t.all },
+    { id: "pending", label: () => t.pending },
     { id: "changed", label: () => t.changed },
     { id: "added", label: () => t.added },
     { id: "deleted", label: () => t.deleted },
@@ -145,33 +182,41 @@
 
   {#if files.length === 0}
     <div class="empty">
-      <span class="empty-icon"><Icon name="check" size={20} /></span>
-      {t.clean}
+      <span class="empty-icon"><Icon name="folder" size={20} /></span>
+      {t.emptyFolder}
     </div>
   {:else}
     <div class="summary">
-      <input
-        type="checkbox"
-        checked={allChecked}
-        indeterminate={someChecked}
-        onchange={toggleAll}
-        aria-label={t.selectAll}
-      />
-      <span>{fmt(t.selected, { n: selected.size, total: files.length })}</span>
-      <span class="grow"></span>
-      <span>{t.pickHint}</span>
+      {#if changes.length > 0}
+        <input
+          type="checkbox"
+          checked={allChecked}
+          indeterminate={someChecked}
+          onchange={toggleAll}
+          aria-label={t.selectAll}
+        />
+        <span>{fmt(t.selected, { n: selected.size, total: changes.length })}</span>
+        <span class="grow"></span>
+        <span>{t.pickHint}</span>
+      {:else}
+        <span class="clean"><Icon name="check" size={14} />{t.clean}</span>
+        <span class="grow"></span>
+        <span>{fmt(t.files, { n: files.length })}</span>
+      {/if}
     </div>
 
     <div class="rows">
       {#each rows as row (row.node.path + row.node.type)}
         {#if row.node.type === "folder"}
           {@const folder = row.node}
+          {@const pending = folder.files.filter(isChange).length}
           {@const n = folder.files.filter((f) => selected.has(f.path)).length}
-          <div class="row" style:padding-left="{12 + row.depth * 22}px">
+          <div class="row" class:dim={pending === 0} style:padding-left="{12 + row.depth * 22}px">
             <input
               type="checkbox"
-              checked={n === folder.files.length}
-              indeterminate={n > 0 && n < folder.files.length}
+              disabled={pending === 0}
+              checked={pending > 0 && n === pending}
+              indeterminate={n > 0 && n < pending}
               onchange={() => toggleFolder(folder.files)}
               aria-label={folder.name}
             />
@@ -180,16 +225,25 @@
               <span class="folder-icon"><Icon name="folder" /></span>
               <span class="name strong">{folder.name}</span>
             </button>
-            <span class="mono meta">{fmt(t.files, { n: folder.files.length })}</span>
+            <span class="mono meta">
+              {#if pending > 0}<span class="pending">{pending}</span> / {/if}{fmt(t.files, { n: folder.files.length })}
+            </span>
             <span></span>
           </div>
         {:else}
           {@const change = row.node.change}
           {@const secret = looksSecret(change.path)}
           {@const big = needsLfs(change.size)}
-          <div class="row" class:danger={secret} style:padding-left="{12 + row.depth * 22}px">
+          {@const unchanged = change.kind === "unchanged"}
+          <div
+            class="row"
+            class:danger={secret && !unchanged}
+            class:dim={unchanged}
+            style:padding-left="{12 + row.depth * 22}px"
+          >
             <input
               type="checkbox"
+              disabled={unchanged}
               checked={selected.has(change.path)}
               onchange={() => toggleFile(change.path)}
               aria-label={change.path}
@@ -200,7 +254,7 @@
               {#if change.origPath}
                 <span class="mono meta">← {change.origPath}</span>
               {/if}
-              {#if secret}
+              {#if secret && !unchanged}
                 <span class="note danger-note">{t.secret}</span>
               {:else if big && change.size !== null}
                 <span class="badge">{fmt(t.big, { size: formatSize(change.size, i18n.locale) })}</span>
@@ -346,6 +400,25 @@
 
   .row:hover {
     background: var(--surface-2);
+  }
+
+  .row.dim {
+    color: var(--text-muted);
+  }
+
+  .row.dim input:disabled {
+    opacity: 0.35;
+  }
+
+  .pending {
+    color: var(--accent-text);
+  }
+
+  .clean {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--success);
   }
 
   .row.danger {
