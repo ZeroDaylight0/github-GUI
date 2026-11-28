@@ -16,8 +16,10 @@ permissions:
 
 env:
   TAG: ${{ github.event.inputs.tag || github.ref_name }}
-  # Optional OAuth app client ID for browser sign-in, set as a repository variable.
-  GRAFIT_GITHUB_CLIENT_ID: ${{ vars.GRAFIT_GITHUB_CLIENT_ID }}
+  # Grafit's GitHub OAuth app for "Sign in with GitHub" in the browser.
+  # Desktop apps ship these in the binary (as GitHub Desktop and VS Code do); PKCE protects the exchange.
+  GRAFIT_GITHUB_CLIENT_ID: ${{ vars.GRAFIT_GITHUB_CLIENT_ID || secrets.GRAFIT_GITHUB_CLIENT_ID }}
+  GRAFIT_GITHUB_CLIENT_SECRET: ${{ secrets.GRAFIT_GITHUB_CLIENT_SECRET }}
 
 jobs:
   windows:

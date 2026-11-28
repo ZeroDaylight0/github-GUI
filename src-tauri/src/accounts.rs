@@ -150,6 +150,17 @@ pub async fn account_add(
     store_account(&app, &state, provider, &host, &token).await
 }
 
+/// Used by other sign-in flows (browser OAuth) to save the token they received.
+pub async fn save_token_account(
+    app: &AppHandle,
+    state: &Accounts,
+    provider: Provider,
+    host: &str,
+    token: &str,
+) -> Result<Account> {
+    store_account(app, state, provider, host, token).await
+}
+
 /// Verifies a token against the server and saves the account (token to the OS keychain).
 async fn store_account(
     app: &AppHandle,

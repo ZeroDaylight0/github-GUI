@@ -171,6 +171,14 @@ export const mock = {
     accounts = accounts.map((a) => ({ ...a, isDefault: a.id === id }));
   },
   githubClientId: async (): Promise<string | null> => "demo-client-id",
+  githubWebAvailable: async (): Promise<boolean> => true,
+  githubWebSignin: async (): Promise<Account> => {
+    await wait(2200);
+    const account: Account = { id: `demo-${accounts.length + 1}`, provider: "github", host: "github.com", login: "acme-ops", name: "Acme Ops", isDefault: accounts.length === 0 };
+    accounts = [...accounts, account];
+    return account;
+  },
+  githubWebCancel: async () => {},
   githubDeviceStart: async (): Promise<DeviceCode> => {
     devicePolls = 0;
     return { deviceCode: "demo", userCode: "WDJB-MJHT", verificationUri: "https://github.com/login/device", interval: 1, expiresIn: 900 };

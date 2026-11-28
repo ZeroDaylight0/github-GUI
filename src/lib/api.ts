@@ -269,6 +269,9 @@ const real = {
   accountRemove: (id: string) => invoke<void>("account_remove", { id }),
   accountSetDefault: (id: string) => invoke<void>("account_set_default", { id }),
   githubClientId: () => invoke<string | null>("github_client_id"),
+  githubWebAvailable: () => invoke<boolean>("github_web_available"),
+  githubWebSignin: () => invoke<Account>("github_web_signin"),
+  githubWebCancel: () => invoke<void>("github_web_cancel"),
   githubDeviceStart: (host: string, clientId?: string) =>
     invoke<DeviceCode>("github_device_start", { host, clientId }),
   githubDevicePoll: (host: string, deviceCode: string, clientId?: string) =>

@@ -3,6 +3,7 @@ mod commands;
 mod error;
 mod git;
 mod hosting;
+mod oauth;
 mod tray;
 mod watcher;
 
@@ -76,6 +77,9 @@ pub fn run() {
             accounts::github_client_id,
             accounts::github_device_start,
             accounts::github_device_poll,
+            oauth::github_web_available,
+            oauth::github_web_signin,
+            oauth::github_web_cancel,
             watcher::watch_repo,
             watcher::unwatch_repo,
         ])
