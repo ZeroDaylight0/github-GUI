@@ -1,0 +1,74 @@
+name: Benchmark
+
+# Compares idle memory and CPU of Grafit, GitHub Desktop and GitKraken on the same
+# GitHub-hosted Windows runner. See bench/README.md for the method.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Grafit release to measure, e.g. v0.2.0"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download Grafit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $t = "${{ github.event.inputs.tag }}"
+          gh release download $t --repo $env:GITHUB_REPOSITORY --pattern "grafit-$t-windows-x64-portable.exe" --dir apps
+          Rename-Item "apps/grafit-$t-windows-x64-portable.exe" grafit.exe
+
+      - name: Install GitHub Desktop and GitKraken (official installers, silent)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dl | Out-Null
+          Invoke-WebRequest "https://central.github.com/deployments/desktop/desktop/latest/win32" -OutFile dl/GitHubDesktopSetup.exe
+          Invoke-WebRequest "https://release.gitkraken.com/win64/GitKrakenSetup.exe" -OutFile dl/GitKrakenSetup.exe
+          Start-Process dl/GitHubDesktopSetup.exe -ArgumentList "--silent" -Wait
+          Start-Process dl/GitKrakenSetup.exe -ArgumentList "--silent" -Wait
+          Start-Sleep -Seconds 20
+          # Squirrel installers start the app when they finish; close it before measuring.
+          Get-Process GitHubDesktop, gitkraken -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Sleep -Seconds 5
+
+      - name: Measure
+        shell: pwsh
+        run: |
+          $gd = Get-ChildItem "$env:LOCALAPPDATA/GitHubDesktop/app-*/GitHubDesktop.exe" | Sort-Object FullName | Select-Object -Last 1
+          $gk = Get-ChildItem "$env:LOCALAPPDATA/gitkraken/app-*/gitkraken.exe" | Sort-Object FullName | Select-Object -Last 1
+          $gdVer = (Get-Item $gd.FullName).VersionInfo.ProductVersion
+          $gkVer = (Get-Item $gk.FullName).VersionInfo.ProductVersion
+          $all = @()
+          $all += ./bench/measure.ps1 -Name "Grafit ${{ github.event.inputs.tag }}" -Exe (Resolve-Path apps/grafit.exe) | ConvertFrom-Json
+          $all += ./bench/measure.ps1 -Name "GitHub Desktop $gdVer" -Exe $gd.FullName | ConvertFrom-Json
+          $all += ./bench/measure.ps1 -Name "GitKraken $gkVer" -Exe $gk.FullName | ConvertFrom-Json
+          $all | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 bench-results.json
+          $os = (Get-CimInstance Win32_OperatingSystem).Caption
+          $cpu = (Get-CimInstance Win32_Processor | Select-Object -First 1).Name
+          $ram = [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB)
+          $md = @("### Idle at the start screen ($os, $cpu, $ram GB RAM)", "",
+            "| App | RAM (working set) | Private memory | CPU (avg, 1 core = 100%) | Processes | Window shown after |",
+            "| --- | ---: | ---: | ---: | ---: | ---: |")
+          foreach ($a in $all) {
+            $w = if ($a.windowSeconds) { "$($a.windowSeconds) s" } else { "n/a" }
+            $md += "| $($a.name) | $($a.workingSetMB) MB | $($a.privateMB) MB | $($a.cpuPercent)% | $($a.processes) | $w |"
+          }
+          $md -join "`n" | Tee-Object -FilePath bench-results.md
+          $md -join "`n" | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bench-results
+          path: |
+            bench-results.json
+            bench-results.md
