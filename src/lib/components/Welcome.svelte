@@ -133,9 +133,12 @@
               </span>
               <span class="mono recent-branch">{#if p.branch}<Icon name="branch" size={12} />{p.branch}{/if}</span>
             </button>
-            {#if p.isRepo === false}
-              <button class="btn small init-btn" onclick={() => initRecent(p.path)} use:tip={h.initTip}>{h.init}</button>
-            {/if}
+            <!-- Same width on every row, so the columns of all rows line up. -->
+            <span class="recent-extra">
+              {#if p.isRepo === false}
+                <button class="btn small init-btn" onclick={() => initRecent(p.path)} use:tip={h.initTip}>{h.init}</button>
+              {/if}
+            </span>
             <button class="recent-x" aria-label={t.remove} use:tip={t.remove} onclick={() => project.forget(p.path)}>
               <Icon name="close" size={13} />
             </button>
@@ -417,7 +420,7 @@
     flex: 1;
     min-width: 0;
     display: grid;
-    grid-template-columns: 8px minmax(90px, 1fr) minmax(0, 1.5fr) auto minmax(0, 0.8fr);
+    grid-template-columns: 8px minmax(90px, 1fr) minmax(0, 1.5fr) 84px minmax(0, 0.8fr);
     gap: 12px;
     align-items: center;
     height: 46px;
@@ -459,6 +462,18 @@
 
   .recent-state {
     display: flex;
+    min-width: 0;
+  }
+
+  .recent-extra {
+    flex: none;
+    width: 96px;
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .recent-extra:empty {
+    pointer-events: none;
   }
 
   .recent-branch {
