@@ -2,7 +2,6 @@
   import { onMount } from "svelte";
   import { fly } from "svelte/transition";
   import { getVersion } from "@tauri-apps/api/app";
-  import { openUrl } from "@tauri-apps/plugin-opener";
   import { api, isTauri, type GitBinary } from "$lib/api";
   import { i18n } from "$lib/i18n/index.svelte";
   import { settings, defaultTemplates, type ThemePref } from "$lib/stores/settings.svelte";
@@ -16,12 +15,38 @@
   import Slider from "./settings/Slider.svelte";
   import ColorChoice from "./settings/ColorChoice.svelte";
   import HotkeyList from "./settings/HotkeyList.svelte";
+  import AccountList from "./AccountList.svelte";
+  import { ui as uiStore, type SettingsSection } from "$lib/stores/ui.svelte";
+  import { playSound, setCustomSound, customSound, toasts } from "$lib/stores/toasts.svelte";
+  import { openExternal } from "$lib/folders";
 
-  type Section = "general" | "appearance" | "hotkeys" | "gitCommits" | "notifications" | "about";
+  type Section = SettingsSection;
 
   const t = $derived(i18n.t.settings);
   const a = $derived(settings.appearance);
-  let section = $state<Section>("general");
+  let section = $state<Section>(uiStore.settingsSection);
+  $effect(() => {
+    section = uiStore.settingsSection;
+  });
+  const h = $derived(i18n.t.hub);
+  const title = (id: Section) => (id === "accounts" ? h.accounts : id === "sync" ? h.syncSection : t[id]);
+  let soundInput: HTMLInputElement | undefined = $state();
+  let hasCustom = $state(customSound() !== null);
+
+  async function pickSound(file: File) {
+    if (file.size > 1_500_000) {
+      toasts.error(h.soundTooBig, file.name);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      setCustomSound(String(reader.result));
+      hasCustom = true;
+      settings.update("notifySound", "custom");
+      playSound("ok");
+    };
+    reader.readAsDataURL(file);
+  }
   let git = $state<GitBinary | null>(null);
   let version = $state("0.1.0");
   let newTemplate = $state("");
@@ -31,9 +56,11 @@
 
   const sections: { id: Section; icon: IconName }[] = [
     { id: "general", icon: "settings" },
+    { id: "accounts", icon: "user" },
     { id: "appearance", icon: "sun" },
     { id: "hotkeys", icon: "keyboard" },
     { id: "gitCommits", icon: "branch" },
+    { id: "sync", icon: "sync" },
     { id: "notifications", icon: "bell" },
     { id: "about", icon: "info" },
   ];
@@ -106,7 +133,7 @@
     <div class="nav-title">{t.title}</div>
     {#each sections as s (s.id)}
       <button class="nav-item" class:active={section === s.id} onclick={() => (section = s.id)}>
-        <Icon name={s.icon} size={15} />{t[s.id]}
+        <Icon name={s.icon} size={15} />{title(s.id)}
       </button>
     {/each}
   </nav>
@@ -114,7 +141,7 @@
   <main class="content">
     {#key section}
       <div class="pane" in:fly={{ y: 6, duration: 180 }}>
-        <h1>{t[section]}</h1>
+        <h1>{title(section)}</h1>
 
         {#if section === "general"}
           <Row label={t.language} hint={t.languageHint}>
@@ -348,14 +375,82 @@
           {:else}
             <p class="soon">{t.gitMissing}</p>
           {/if}
+        {:else if section === "accounts"}
+          <p class="soon">{h.accountsIntro}</p>
+          <div class="acc-wrap"><AccountList /></div>
+          <Row label={h.clientId} hint={h.clientIdSettingsHint}>
+            <input
+              class="text mono"
+              value={settings.githubClientId}
+              placeholder="Iv1.…"
+              aria-label={h.clientId}
+              onchange={(e) => settings.update("githubClientId", (e.currentTarget as HTMLInputElement).value.trim())}
+            />
+          </Row>
+        {:else if section === "sync"}
+          <Row label={h.pullMode} hint={h.pullModeHint}>
+            <Segmented
+              label={h.pullMode}
+              value={settings.pullMode}
+              options={[
+                { value: "ffOnly", label: h.pullFf },
+                { value: "merge", label: h.pullMerge },
+                { value: "rebase", label: h.pullRebase },
+              ]}
+              onchange={(v) => settings.update("pullMode", v)}
+            />
+          </Row>
+          <Row label={h.fetchOnOpen} hint={h.fetchOnOpenHint}>
+            <Switch label={h.fetchOnOpen} checked={settings.fetchOnOpen} onchange={(v) => settings.update("fetchOnOpen", v)} />
+          </Row>
         {:else if section === "notifications"}
-          <p class="soon">{t.notificationsSoon}</p>
+          <Row label={h.sound} hint={h.soundHint}>
+            <Segmented
+              label={h.sound}
+              value={settings.notifySound}
+              options={[
+                { value: "off", label: h.soundOff },
+                { value: "soft", label: h.soundSoft },
+                { value: "chime", label: h.soundChime },
+                { value: "custom", label: h.soundCustom },
+              ]}
+              onchange={(v) => {
+                if (v === "custom" && !hasCustom) soundInput?.click();
+                else {
+                  settings.update("notifySound", v);
+                  playSound("ok");
+                }
+              }}
+            />
+          </Row>
+          <Row label={h.soundFile} hint={h.soundFileHint}>
+            <button class="btn" onclick={() => soundInput?.click()}>{h.chooseSound}</button>
+            <input
+              bind:this={soundInput}
+              type="file"
+              accept="audio/*"
+              hidden
+              onchange={(e) => {
+                const f = (e.currentTarget as HTMLInputElement).files?.[0];
+                if (f) pickSound(f);
+              }}
+            />
+          </Row>
+          <Row label={h.volume}>
+            <Slider label={h.volume} min={0} max={1} step={0.05} value={settings.notifyVolume} format={pct} onchange={(v) => settings.update("notifyVolume", v)} />
+          </Row>
+          <Row label={h.toastTime} hint={h.toastTimeHint}>
+            <Slider label={h.toastTime} min={2} max={15} step={1} value={settings.toastSeconds} format={(v) => `${v} s`} onchange={(v) => settings.update("toastSeconds", v)} />
+          </Row>
+          <Row label={h.testToast}>
+            <button class="btn" onclick={() => toasts.ok(h.testToastTitle, h.testToastText)}>{h.testToast}</button>
+          </Row>
         {:else}
           <div class="about">
             <div class="about-name">Grafit</div>
             <Row label={t.version}><span class="mono value">{version}</span></Row>
             <Row label={t.license}>
-              <button class="link" onclick={() => isTauri && openUrl(REPO)}>{t.source}</button>
+              <button class="link" onclick={() => openExternal(REPO)}>{t.source}</button>
             </Row>
           </div>
         {/if}
@@ -365,6 +460,11 @@
 </div>
 
 <style>
+  .acc-wrap {
+    max-width: 560px;
+    margin: 6px 0 18px;
+  }
+
   .settings {
     flex: 1;
     min-width: 0;
