@@ -24,9 +24,19 @@
 
   let {
     section = $bindable("changes"),
+    simple = false,
     changes,
     header,
-  }: { section?: AdvancedSection; changes: Snippet; header: Snippet } = $props();
+    side,
+  }: {
+    section?: AdvancedSection;
+    /** Simple mode keeps the same layout with fewer sections. */
+    simple?: boolean;
+    changes: Snippet;
+    header: Snippet;
+    /** Panel next to the rail; defaults to the branch panel. */
+    side?: Snippet;
+  } = $props();
 
   const t = $derived(i18n.t.advanced);
   const pending = $derived(project.status?.files.length ?? 0);
@@ -44,11 +54,18 @@
   ];
 
   const soon = new Set<AdvancedSection>(["prs", "issues", "actions", "releases"]);
+  const simpleSections = new Set<AdvancedSection>(["changes", "history"]);
+  const items = $derived(simple ? rail.filter((r) => simpleSections.has(r.id)) : rail);
+
+  // Leaving advanced mode while on an advanced-only section falls back to Changes.
+  $effect(() => {
+    if (simple && !simpleSections.has(section)) section = "changes";
+  });
 </script>
 
 <div class="adv">
   <nav class="rail" aria-label={t.sections}>
-    {#each rail as item (item.id)}
+    {#each items as item (item.id)}
       <button
         class="rail-btn"
         class:on={section === item.id}
@@ -58,7 +75,7 @@
         onclick={() => (section = item.id)}
       >
         <Icon name={item.icon} size={17} />
-        {#if item.id === "changes" && pending}<span class="badge">{pending > 99 ? "99+" : pending}</span>{/if}
+        {#if item.id === "changes" && pending}<span class="num-badge solid rail-badge">{pending > 99 ? "99+" : pending}</span>{/if}
       </button>
     {/each}
     <span class="grow"></span>
@@ -67,7 +84,7 @@
     </button>
   </nav>
 
-  <BranchPanel />
+  {#if side}{@render side()}{:else}<BranchPanel />{/if}
 
   <div class="col">
     <header class="top">
@@ -104,7 +121,7 @@
       {/key}
     </div>
 
-    {#if section !== "terminal"}
+    {#if !simple && section !== "terminal"}
       <CommandLog onexpand={() => (section = "terminal")} />
     {/if}
   </div>
@@ -155,20 +172,11 @@
     color: var(--text);
   }
 
-  .badge {
+  .rail-badge {
     position: absolute;
-    top: 3px;
-    right: 2px;
-    min-width: 16px;
-    height: 16px;
-    padding: 0 4px;
-    display: grid;
-    place-items: center;
-    font-size: 10px;
-    font-weight: 700;
-    border-radius: 999px;
-    background: var(--accent);
-    color: var(--on-accent);
+    top: 2px;
+    right: 0;
+    pointer-events: none;
   }
 
   .grow {
@@ -193,11 +201,11 @@
   .sync {
     display: flex;
     align-items: center;
-    gap: 7px;
-    padding: 6px 12px;
-    font-size: 0.95em;
+    gap: 8px;
+    height: 38px;
+    padding: 0 14px;
     border: 1px solid var(--line-strong);
-    border-radius: var(--radius-sm);
+    border-radius: 8px;
     background: var(--surface);
     color: var(--text-2);
   }

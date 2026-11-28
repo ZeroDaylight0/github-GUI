@@ -102,7 +102,7 @@
   $effect(() => {
     const showTab = (v: View) => () => {
       if (!repo.isRepo) return;
-      if (v !== "changes" && settings.mode !== "advanced") settings.setMode("advanced");
+      if (v === "branches" && settings.mode !== "advanced") settings.setMode("advanced");
       view = v;
     };
     const off = [
@@ -159,8 +159,51 @@
   {/if}
 {/snippet}
 
+{#snippet guideBar()}
+  <ol class="guide" aria-label={i18n.t.guide.step1}>
+    {#if files.length === 0}
+      <li class="guide-empty"><Icon name="info" size={15} />{i18n.t.guide.noChanges}</li>
+    {:else}
+      {#each guide as step, i (i)}
+        <li class="step" class:done={step.done} class:current={i === activeStep}>
+          <span class="num">{#if step.done}<Icon name="check" size={13} stroke={2.4} />{:else}{i + 1}{/if}</span>
+          <span class="step-text">
+            <span class="step-title">{step.title}</span>
+            <span class="step-hint">{step.hint}</span>
+          </span>
+        </li>
+        {#if i < guide.length - 1}<li class="sep" aria-hidden="true"></li>{/if}
+      {/each}
+    {/if}
+    <li class="guide-x">
+      <button aria-label={i18n.t.guide.hide} title={i18n.t.guide.hide} onclick={() => settings.update("showHints", false)}>
+        <Icon name="close" size={13} />
+      </button>
+    </li>
+  </ol>
+{/snippet}
+
+{#snippet projects()}
+  <nav class="side" aria-label={t.recent}>
+    <div class="side-title">{t.recent}</div>
+    {#each project.recent as p (p.path)}
+      <button class="proj" class:active={p.path === repo.path} onclick={() => project.open(p.path)} title={p.path}>
+        <span class="dot" class:changed={p.path === repo.path && files.length > 0}></span>
+        <span class="proj-name">{p.name}</span>
+        {#if p.path === repo.path && files.length > 0}
+          <span class="num-badge">{files.length}</span>
+        {/if}
+      </button>
+    {/each}
+    <div class="grow"></div>
+    <button class="proj" onclick={changeFolder}><Icon name="folder" />{t.openFolder}</button>
+    <button class="proj" onclick={() => project.close()}><Icon name="download" />{t.cloneRepo}</button>
+  </nav>
+{/snippet}
+
 {#snippet work()}
   <div class="work-col">
+    {#if settings.mode === "simple" && settings.showHints}{@render guideBar()}{/if}
     {@render noticeBar()}
     <div class="work">
       <FileList files={entries} {selected} assigned={draft.assigned} onunassign={(p) => draft.removeFile(p)} />
@@ -169,25 +212,17 @@
   </div>
 {/snippet}
 
-{#if settings.mode === "advanced" && repo.isRepo}
-  <AdvancedView bind:section={view} header={repoInfo} changes={work} />
+{#if repo.isRepo}
+  <AdvancedView
+    bind:section={view}
+    simple={settings.mode === "simple"}
+    header={repoInfo}
+    changes={work}
+    side={settings.mode === "simple" ? projects : undefined}
+  />
 {:else}
 <div class="view">
-  <nav class="side" aria-label={t.recent}>
-    <div class="side-title">{t.recent}</div>
-    {#each project.recent as p (p.path)}
-      <button class="proj" class:active={p.path === repo.path} onclick={() => project.open(p.path)} title={p.path}>
-        <span class="dot" class:changed={p.path === repo.path && files.length > 0}></span>
-        <span class="proj-name">{p.name}</span>
-        {#if p.path === repo.path && files.length > 0}
-          <span class="mono badge">{files.length}</span>
-        {/if}
-      </button>
-    {/each}
-    <div class="grow"></div>
-    <button class="proj" onclick={changeFolder}><Icon name="folder" />{t.openFolder}</button>
-    <button class="proj" onclick={() => project.close()}><Icon name="download" />{t.cloneRepo}</button>
-  </nav>
+  {@render projects()}
 
   <main class="main">
     <header class="head">
@@ -214,31 +249,6 @@
           <button class="primary" onclick={() => project.initRepo()} disabled={project.loading}>{t.initGit}</button>
         {/if}
       </section>
-    {:else}
-        {#if settings.showHints}
-          <ol class="guide" aria-label={i18n.t.guide.step1}>
-            {#if files.length === 0}
-              <li class="guide-empty"><Icon name="info" size={15} />{i18n.t.guide.noChanges}</li>
-            {:else}
-              {#each guide as step, i (i)}
-                <li class="step" class:done={step.done} class:current={i === activeStep}>
-                  <span class="num">{#if step.done}<Icon name="check" size={13} stroke={2.4} />{:else}{i + 1}{/if}</span>
-                  <span class="step-text">
-                    <span class="step-title">{step.title}</span>
-                    <span class="step-hint">{step.hint}</span>
-                  </span>
-                </li>
-                {#if i < guide.length - 1}<li class="sep" aria-hidden="true"></li>{/if}
-              {/each}
-            {/if}
-            <li class="guide-x">
-              <button aria-label={i18n.t.guide.hide} title={i18n.t.guide.hide} onclick={() => settings.update("showHints", false)}>
-                <Icon name="close" size={13} />
-              </button>
-            </li>
-          </ol>
-        {/if}
-        {@render work()}
     {/if}
   </main>
 </div>
@@ -316,14 +326,6 @@
     background: var(--danger);
   }
 
-  .badge {
-    padding: 1px 7px;
-    font-size: 11px;
-    border-radius: var(--radius-pill);
-    background: var(--accent-soft);
-    color: var(--accent-text);
-  }
-
   .grow {
     flex: 1;
   }
@@ -397,7 +399,8 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 8px 14px;
+    height: 38px;
+    padding: 0 14px;
     border: 1px solid var(--line-strong);
     border-radius: 8px;
     background: var(--surface);
@@ -530,11 +533,14 @@
     width: 24px;
     height: 24px;
     flex: none;
-    display: grid;
-    place-items: center;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     border-radius: 50%;
+    font-family: var(--font-mono);
     font-size: 12px;
     font-weight: 700;
+    line-height: 1;
     background: var(--surface-2);
     border: 1px solid var(--line-strong);
     color: var(--text-muted);
