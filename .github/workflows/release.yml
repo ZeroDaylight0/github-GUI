@@ -157,6 +157,11 @@ jobs:
       - name: Checksums
         working-directory: dist
         run: sha256sum * > "grafit-$TAG-SHA256SUMS.txt" && cat "grafit-$TAG-SHA256SUMS.txt"
+      - name: Package manager manifests
+        # winget and Chocolatey files with this release's hashes, ready to submit.
+        run: |
+          node packaging/manifests.mjs "$TAG" "dist/grafit-$TAG-SHA256SUMS.txt" manifests
+          (cd manifests && zip -qr "../dist/grafit-$TAG-package-manifests.zip" .)
       - name: Create or update the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

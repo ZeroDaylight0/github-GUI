@@ -98,6 +98,15 @@ With [Scoop](https://scoop.sh) on Windows:
 scoop install https://raw.githubusercontent.com/ZeroDaylight0/github-GUI/main/packaging/scoop/grafit.json
 ```
 
+winget and Chocolatey manifests for each release are in [packaging](packaging) and attached to the release as `package-manifests.zip`; they are not in the public catalogues yet. From a clone:
+
+```powershell
+winget install --manifest packaging\winget\0.3.0      # needs: winget settings --enable LocalManifestFiles
+cd packaging\chocolatey; choco pack; choco install grafit -s .
+```
+
+Companies can roll out the per-machine MSI silently (`msiexec /i grafit-…-windows-x64.msi /qn`), see [silent installation](ARCHITECTURE.md#silent-installation).
+
 The portable `.exe` runs without installation. Grafit uses the system Git: install it from [git-scm.com](https://git-scm.com/downloads) if you do not have it.
 
 Builds are not code-signed yet ([plan](docs/SIGNING.md)). On Windows, if SmartScreen appears, click **More info → Run anyway**; on macOS, right-click the app and choose **Open** the first time. Every release has [SHA-256 checksums](https://github.com/ZeroDaylight0/github-GUI/releases/download/v0.3.0/grafit-v0.3.0-SHA256SUMS.txt) and a software bill of materials.
