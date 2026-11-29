@@ -1,4 +1,4 @@
-export type SettingsSection = "general" | "accounts" | "appearance" | "hotkeys" | "gitCommits" | "sync" | "notifications" | "about";
+export type SettingsSection = "general" | "accounts" | "appearance" | "hotkeys" | "gitCommits" | "sync" | "ai" | "notifications" | "about";
 
 class Ui {
   settingsOpen = $state(false);

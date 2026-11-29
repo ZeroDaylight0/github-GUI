@@ -1,4 +1,5 @@
 mod accounts;
+mod ai;
 mod commands;
 mod error;
 mod git;
@@ -174,6 +175,12 @@ pub fn run() {
             system::ssh_keys,
             system::ssh_generate,
             net::net_configure,
+            ai::ai_presets,
+            ai::ai_key_status,
+            ai::ai_key_set,
+            ai::ai_models,
+            ai::ai_chat,
+            ai::ai_cancel,
             accounts::accounts_list,
             accounts::account_add,
             accounts::account_remove,

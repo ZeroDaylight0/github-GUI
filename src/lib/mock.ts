@@ -57,6 +57,8 @@ import type {
   Status,
 } from "./api";
 
+import { aiMock } from "./mock-ai";
+
 export const DEMO_PATH = "C:\\Projects\\shop-api";
 
 let scale: ScaleInfo = {
@@ -163,6 +165,7 @@ const conflictText = [
 let behind = 2;
 
 export const mock = {
+  ...aiMock,
   gitInfo: async (): Promise<GitBinary> => ({ path: "C:\\Program Files\\Git\\cmd\\git.exe", version: "2.47.1", source: "system" }),
   repoOpen: async (path: string): Promise<RepoInfo> => ({
     path,

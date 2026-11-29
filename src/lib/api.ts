@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import { mock } from "./mock";
 
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -432,6 +432,44 @@ export interface NewPull {
   draft: boolean;
 }
 
+export interface AiPreset {
+  id: string;
+  label: string;
+  wire: "openai" | "anthropic";
+  /** Empty for a server the user names. */
+  baseUrl: string;
+  /** The address can be changed (local and self-hosted servers). */
+  customUrl: boolean;
+  needsKey: boolean;
+  keyUrl: string | null;
+}
+
+export interface AiModel {
+  id: string;
+  name: string;
+  context: number | null;
+}
+
+export interface AiMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface AiChatRequest {
+  provider: string;
+  baseUrl?: string;
+  model: string;
+  system?: string;
+  messages: AiMessage[];
+  maxTokens?: number;
+}
+
+export type AiEvent =
+  | { type: "text"; text: string }
+  | { type: "reasoning"; text: string }
+  | { type: "done"; stopped: boolean; inputTokens: number | null; outputTokens: number | null }
+  | { type: "error"; message: string };
+
 const real = {
   repoStashes: (path: string) => invoke<Stash[]>("repo_stashes", { path }),
   gitCommandLog: () => invoke<CommandEntry[]>("git_command_log"),
@@ -572,6 +610,19 @@ const real = {
   sshGenerate: (comment: string, passphrase?: string, securityKey = false) =>
     invoke<SshKey>("ssh_generate", { comment, passphrase, securityKey }),
   netConfigure: (config: NetConfig) => invoke<void>("net_configure", { config }),
+
+  aiPresets: () => invoke<AiPreset[]>("ai_presets"),
+  aiKeyStatus: (provider: string) => invoke<boolean>("ai_key_status", { provider }),
+  /** Saves the key in the OS keychain; an empty key removes it. */
+  aiKeySet: (provider: string, key: string | null) => invoke<void>("ai_key_set", { provider, key }),
+  aiModels: (provider: string, baseUrl?: string) => invoke<AiModel[]>("ai_models", { provider, baseUrl }),
+  /** Streams an answer; resolves once it is complete, failed or stopped. */
+  aiChat: (id: string, request: AiChatRequest, onEvent: (e: AiEvent) => void) => {
+    const channel = new Channel<AiEvent>();
+    channel.onmessage = onEvent;
+    return invoke<void>("ai_chat", { id, request, onEvent: channel });
+  },
+  aiCancel: (id: string) => invoke<void>("ai_cancel", { id }),
 };
 
 export type Api = typeof real;
