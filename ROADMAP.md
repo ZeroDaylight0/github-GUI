@@ -66,7 +66,7 @@ Grafit aims to suit solo developers and large companies alike. Status: ✅ done,
 ## Stage 5. Scale and performance
 
 - ✅ Published memory and CPU benchmarks against GitHub Desktop and GitKraken, with a reproducible workflow
-- 🔨 Virtual scrolling for files and history (tested with 300 000 files and 100 000 commits, and on the Linux kernel, Chromium and nixpkgs: [results](docs/benchmarks/large-repos.md)); very long diffs are still capped and marked as cut
+- ✅ Virtual scrolling for files, history and very long diffs (tested with 300 000 files and 100 000 commits, and on the Linux kernel, Chromium and nixpkgs: [results](docs/benchmarks/large-repos.md))
 - ✅ Streaming git output in Rust instead of reading it whole, with live progress for clone, fetch, pull and push
 - ✅ Partial clone, shallow clone, sparse checkout, FSMonitor, untracked cache, commit-graph and background maintenance for monorepos
 - ✅ Tabs and workspaces: open repositories as tabs (Ctrl+Tab, Ctrl+W, drag to reorder), repository groups, fetch or pull a whole group at once
@@ -83,7 +83,7 @@ Grafit aims to suit solo developers and large companies alike. Status: ✅ done,
 - ✅ Accessibility: command palette, keyboard shortcuts, high-contrast theme
 - ⬜ Signed executables for Windows SmartScreen and macOS Gatekeeper ([plan](docs/SIGNING.md))
 - 🔨 NTLM and Kerberos proxy authentication for git, signing in as the current user; hosting API calls still need an open or basic-auth proxy
-- 🔨 Package managers: Scoop, plus winget and Chocolatey manifests generated for every release (not yet in the public catalogues); Flatpak, Snap, rpm and AUR planned
+- 🔨 Package managers: Scoop, plus winget, Chocolatey and AUR files generated for every release (not yet in the public catalogues); rpm and deb packages in releases; Flatpak and Snap planned
 - ✅ Silent per-machine MSI install (`msiexec /i … /qn`) next to the per-user setup (`/S`)
 - 🔨 Screen readers: automated WCAG 2.1 AA checks (axe-core) on every main screen in CI, keyboard tabs pattern; a manual NVDA and VoiceOver pass is still to do
 
@@ -110,11 +110,21 @@ Grafit aims to suit solo developers and large companies alike. Status: ✅ done,
 - 🔨 End-to-end tests against a real Gitea server over HTTPS in CI (sign-in, private clone and push through Grafit's credential helper, pull requests, review, merge); GitHub and GitLab still use recorded responses
 - ✅ Weekly benchmarks on the Linux kernel, Chromium and nixpkgs, cloned on GitHub-hosted runners
 
-## Stage 8. Working safely and faster (next)
+## Stage 8. Working safely and faster (1.0)
 
-- ⬜ Safe operations: before reset, rebase, merge, pull, checkout, force push and branch deletion, show what changes and what could be lost, and keep a recovery point that includes uncommitted work
-- ⬜ Git Doctor: checks for Git, SSH, sign-in, remotes, large files, LFS, unfinished operations, hooks and config conflicts, each with an explanation and a fix that shows what it changes first
-- ⬜ Agent workspaces: one git worktree per task, start a command-line coding agent in it, follow and compare the changes, take hunks or commits back, run tests, clean up
-- ⬜ Diff viewer: word-level changes, syntax highlighting, ignore whitespace, moved blocks, image, SVG, JSON and CSV comparison
-- ⬜ Bisect wizard: good, bad and skip with a visual history, or an automatic test script
+- ✅ Safe operations: before reset, rebase, merge, pull, checkout, force push and branch deletion, show what changes and what could be lost, and keep a recovery point that includes uncommitted work
+- ✅ Git Doctor: checks for Git, identity, SSH, sign-in, remotes, large files, LFS, unfinished operations, hooks and config conflicts, each with an explanation and a fix that shows what it runs first
+- ✅ Agent workspaces: one git worktree per task, start a command-line coding agent in it, follow and compare the changes, take files, hunks or commits back, run tests, clean up
+- ✅ Diff viewer: word-level changes, syntax highlighting, ignore whitespace, moved blocks, image, SVG, JSON and CSV comparison
+- ✅ Bisect wizard: good, bad and skip with a visual history, or an automatic test command
 
+## After 1.0
+
+These need keys, certificates, accounts or people that the project does not have yet.
+
+- ⬜ Code signing for Windows and macOS (needs a certificate, see [plan](docs/SIGNING.md))
+- ⬜ Automatic background updates (needs an update signing key)
+- ⬜ Publishing to the winget, Chocolatey and AUR catalogues
+- ⬜ Live-server tests for GitHub, GitLab, Bitbucket and Azure DevOps (Gitea has them)
+- ⬜ Manual screen reader pass with NVDA and VoiceOver
+- ⬜ NTLM and Kerberos for hosting API calls

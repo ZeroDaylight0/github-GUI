@@ -8,15 +8,39 @@
 
 Simple mode for everyday work. Advanced mode for branches, pull requests, CI, rebase and everything else.
 
-[![Release](https://img.shields.io/github/v/release/ZeroDaylight0/github-GUI?color=7b4cf5&label=release)](https://github.com/ZeroDaylight0/github-GUI/releases/latest)
-[![CI](https://github.com/ZeroDaylight0/github-GUI/actions/workflows/ci.yml/badge.svg)](https://github.com/ZeroDaylight0/github-GUI/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-2fb67c)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/ZeroDaylight0/github-GUI?color=7b4cf5&label=release&style=flat-square)](https://github.com/ZeroDaylight0/github-GUI/releases/latest)
+[![CI](https://img.shields.io/github/actions/workflow/status/ZeroDaylight0/github-GUI/ci.yml?branch=main&label=CI&style=flat-square)](https://github.com/ZeroDaylight0/github-GUI/actions/workflows/ci.yml)
+[![Platforms](https://img.shields.io/badge/Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-1b1528?style=flat-square)](#download)
+[![License: MIT](https://img.shields.io/badge/license-MIT-2fb67c?style=flat-square)](LICENSE)
 
-[Download](https://github.com/ZeroDaylight0/github-GUI/releases/latest) · [Try it in the browser](https://zerodaylight0.github.io/github-GUI/) · [Roadmap](ROADMAP.md) · [Русский](#русский)
+### [⬇ Download](#download) · [▶ Try it in the browser](https://zerodaylight0.github.io/github-GUI/) · [Roadmap](ROADMAP.md) · [Русский](#русский)
 
-![Grafit demo: open a project, drag files into separate commits, switch on Liquid Glass and backgrounds](docs/demo.gif)
+![Grafit demo: drag files into separate commits, switch on Liquid Glass, see what a reset would lose and run Git Doctor](docs/demo.gif)
 
 </div>
+
+<table>
+<tr>
+<td width="33%" valign="top">
+
+### Hard to lose work
+Before a reset, rebase or branch deletion Grafit shows what is at stake and saves a recovery point, uncommitted files included.
+
+</td>
+<td width="33%" valign="top">
+
+### Light and quick
+Rust and the system web view instead of a bundled browser. About half the private memory of GitHub Desktop.
+
+</td>
+<td width="33%" valign="top">
+
+### Real Git, no lock-in
+Your own Git, config, hooks and keys. Every command Grafit runs is shown in a live log.
+
+</td>
+</tr>
+</table>
 
 ## Performance at a glance
 
@@ -41,51 +65,68 @@ How it is measured: [`bench/measure.ps1`](bench/measure.ps1) starts each app fre
 - **Pick exactly what to commit.** The whole project tree with search, filters and sorting. Tick files or folders, open the diff of any file, discard a whole file or just one part of it.
 - **Separate commits, the easy way.** Tick files, write a message, add the commit to the queue, then drag more files onto any queued commit with the mouse. Make all commits at once, or one commit for everything. Undo the last commit in one click.
 - **Sign in like in VS Code.** "Sign in with GitHub" opens the normal GitHub page in your browser (password, passkey, Google or SSO) and comes back by itself. Tokens work too, for GitHub, GitHub Enterprise, GitLab and Gitea/Forgejo. Tokens live only in the system keychain.
-- **Sync.** Fetch, pull (fast-forward only, merge or rebase) and push with ahead and behind counters that stay fresh thanks to a quiet background fetch. Publish a new repository to your account or organization in one dialog, with a README, a `.gitignore` for your language and a license if you want them. Clone straight from your account.
-- **Commit messages that carry more.** Quick type chips (`feat`, `fix`, …), ticket numbers from the branch name, co-authors picked from the history, and your `commit.template` from git config filled in for you.
-- **Safety nets.** Files such as `.env` and private keys are never ticked automatically, large files are flagged for Git LFS, destructive actions ask first, and every git command Grafit runs is shown in a live log.
+- **Sync.** Fetch, pull (fast-forward only, merge or rebase) and push with ahead and behind counters that stay fresh thanks to a quiet background fetch. Publish a new repository to your account or organization in one dialog, with a README, a `.gitignore` for your language and a license if you want them.
+- **Commit messages that carry more.** Quick type chips (`feat`, `fix`, …), ticket numbers from the branch name, co-authors picked from the history, and your `commit.template` filled in for you.
+
+### Work safely
+
+- **See it before it happens.** Reset, rebase, merge, pull, checkout, force push and branch deletion show which commits would be lost, which uncommitted files are at risk and where conflicts will be.
+- **Recovery points.** The branch, the staged state and every uncommitted file are saved first, and can be restored in one click. A restore can itself be undone.
+- **Git Doctor.** Checks identity, SSH, sign-in, remotes, tokens left in URLs, large files, LFS, unfinished operations, stale locks, hooks and conflicting settings. Every fix shows its commands before running them.
+- **Bisect wizard.** Find the commit that broke something by answering "works" or "broken", or let a test command answer, with a picture of the commits still suspected.
+- **Safety nets.** Files such as `.env` and private keys are never ticked automatically, and large files are flagged for Git LFS.
+
+### Agent workspaces
+
+- **One worktree per task.** Start your command-line coding agent in it, while your own checkout stays untouched.
+- **Follow, compare, take back.** See its changes and commits, take whole files, single hunks or commits, run the tests there, and remove the workspace when done. Its work stays recoverable.
+
+### Reading changes
+
+- Changed words inside changed lines, syntax colors, moved blocks marked as moved, and a mode that ignores whitespace.
+- Pictures and SVG side by side or with a swipe, JSON compared by value, CSV by cell.
+- Very long diffs render only the lines in view.
 
 ### Power tools
 
-- **Line-level control.** Stage, unstage or discard a single hunk or just the lines you pick, commit only what is staged, amend the last commit.
-- **Conflicts without leaving the app.** A banner shows a merge, rebase or cherry-pick that stopped; a three-way resolver shows yours, the common ancestor and the incoming version side by side with a live result.
-- **History you can rewrite.** Interactive rebase with drag and drop (keep, rename, squash, fixup, drop), cherry-pick, revert, reset, branch or tag from any commit, reflog with one-click restore.
-- **Know your code.** File history across renames and line-by-line blame.
-- **Tabs and groups.** Keep several repositories open as tabs (Ctrl+Tab, Ctrl+W, drag to reorder), save them as groups and fetch or pull a whole group at once.
-- **Big repositories.** Files and history scroll virtually, git output streams with live progress, and clones can be partial, shallow, sparse or single-branch. A "Large repository" card turns on FSMonitor, untracked cache, commit-graph and background maintenance and picks sparse folders. Measured on the Linux kernel, Chromium and nixpkgs: [results](docs/benchmarks/large-repos.md).
-- **Command-line companion.** One switch makes Grafit git's `difftool` and `mergetool`.
-- **Repository tools.** Worktrees, submodules, Git LFS patterns and file locking, commit signing (SSH, GPG, S/MIME), hooks on and off, patches in and out, SSH keys (also on a FIDO2 hardware key) with upload to your account, open in VS Code, JetBrains IDEs, Cursor, Zed or a terminal, and a git console for anything else.
+- **Line-level control.** Stage, unstage or discard a single hunk or just the lines you pick, amend the last commit.
+- **Conflicts without leaving the app.** A banner shows a merge, rebase or cherry-pick that stopped; a three-way resolver shows yours, the common ancestor and the incoming version with a live result.
+- **History you can rewrite.** Interactive rebase with drag and drop, cherry-pick, revert, reset, branch or tag from any commit, reflog with one-click restore, file history and blame.
+- **Tabs and groups.** Keep several repositories open as tabs and fetch or pull a whole group at once.
+- **Big repositories.** Virtual scrolling, streaming git output, partial, shallow and sparse clones, FSMonitor and commit-graph. Measured on the Linux kernel, Chromium and nixpkgs: [results](docs/benchmarks/large-repos.md).
+- **Repository tools.** Worktrees, submodules, Git LFS and file locking, commit signing (SSH, GPG, S/MIME), hooks, patches, SSH keys (also FIDO2), "open in" your editor, a git console, and Grafit as git's `difftool` and `mergetool`.
 
 ### Hosting and code review
 
-- **Pull requests and merge requests** on GitHub, GitHub Enterprise, GitLab, Gitea and Forgejo, Bitbucket Data Center and Azure DevOps: lists with filters and labels, create from the current branch, read the changed files, comment on a single line, approve or request changes, merge (merge, squash or rebase).
-- **Issues, CI and releases.** GitHub Actions, GitLab pipelines, Azure Pipelines and Jenkins builds with their logs inside the app, releases with download counts, local tags you can push.
-- **Ticket links.** Numbers like `SHOP-142` from the branch name go into the commit message with one click and become links to Jira, Linear or YouTrack.
+- **Pull and merge requests** on GitHub, GitHub Enterprise, GitLab, Gitea, Forgejo, Bitbucket Data Center and Azure DevOps: create, read files, comment on a line, approve or request changes, merge.
+- **Issues, CI and releases.** GitHub Actions, GitLab pipelines, Azure Pipelines and Jenkins with logs inside the app.
 
 ### Make it yours
 
-- **Liquid Glass.** Frosted, translucent panels that blur a background behind them.
-- **Backgrounds.** Eight built-in gradient backgrounds that stay sharp at any size, or your own picture, with a readability control so text is always clear.
-- **Everything else.** Accent, warning and background colors, corner radius, scale, fonts, density, animations, dark, light and high-contrast themes, theme export and import, rebindable shortcuts, a command palette (Ctrl+K), notification sounds (soft, chime or your own), English and Russian.
+- **Liquid Glass** and eight built-in backgrounds, or your own picture with a readability control.
+- Accent and background colors, corner radius, scale, fonts, density, animations, dark, light and high-contrast themes, theme export, rebindable shortcuts, a command palette (Ctrl+K), notification sounds, English and Russian.
 
 ### Assistant
 
-- **Chat beside your code.** A panel on the right (Ctrl+L) streams answers from the model you choose. It can see the current changes and recent history when you allow it, and can write the commit message for you.
-- **Any provider.** OpenAI, Anthropic, Gemini, OpenRouter, Mistral, Groq, DeepSeek, xAI, local Ollama or LM Studio, or any OpenAI-compatible server. Pick one and the address fills in; models load from the provider into a list that refreshes by itself. The key stays in the system keychain and is only sent over HTTPS or to your own computer.
+A panel on the right (Ctrl+L) streams answers from the model you choose, can see the current changes when you allow it and writes the commit message. Works with hosted providers, local Ollama or LM Studio and any OpenAI-compatible server. The key stays in the system keychain.
 
 ### For companies
 
-- Proxy (HTTP, HTTPS, SOCKS5, NTLM and Kerberos sign-in for git), a company root certificate and an offline mode for git and the API.
-- A per-machine MSI for silent roll-out, plus winget and Chocolatey manifests.
-- A central policy file that sets and locks settings ([details](ARCHITECTURE.md#enterprise-configuration)).
-- No telemetry. A diagnostics file for bug reports that contains no tokens, paths, names or code.
-- A software bill of materials (CycloneDX) with every release.
+- Proxy (HTTP, HTTPS, SOCKS5, NTLM and Kerberos for git), a company root certificate and an offline mode.
+- A per-machine MSI for silent roll-out and a central policy file that sets and locks settings ([details](ARCHITECTURE.md#enterprise-configuration)).
+- No telemetry, a diagnostics file without tokens, paths or code, and a CycloneDX SBOM with every release.
 
-| Liquid Glass | Pull request review |
+## Screenshots
+
+| See what is at stake | Git Doctor |
 | :---: | :---: |
-| ![Liquid Glass](docs/screenshots/glass.png) | ![Pull requests](docs/screenshots/pull-requests.png) |
-| **History and commit menu** | **Repository tools** |
-| ![History](docs/screenshots/history.png) | ![Repository tools](docs/screenshots/tools.png) |
+| ![Safety dialog](docs/screenshots/safety.png) | ![Git Doctor](docs/screenshots/doctor.png) |
+| **Agent workspaces** | **Bisect wizard** |
+| ![Agent workspaces](docs/screenshots/workspaces.png) | ![Bisect wizard](docs/screenshots/bisect.png) |
+| **History and diff** | **Pull request review** |
+| ![History](docs/screenshots/history.png) | ![Pull requests](docs/screenshots/pull-requests.png) |
+| **Separate commits** | **Liquid Glass** |
+| ![Changes](docs/screenshots/changes.png) | ![Liquid Glass](docs/screenshots/glass.png) |
 | **Start screen** | **Light theme** |
 | ![Start screen](docs/screenshots/start-screen.png) | ![Light theme](docs/screenshots/light.png) |
 
@@ -95,12 +136,12 @@ Get the latest version from [Releases](https://github.com/ZeroDaylight0/github-G
 
 | System | Installer | Without installation |
 | --- | --- | --- |
-| Windows 10/11, 64-bit | [`grafit-v0.4.0-windows-x64-setup.exe`](https://github.com/ZeroDaylight0/github-GUI/releases/download/v0.4.0/grafit-v0.4.0-windows-x64-setup.exe) | [`grafit-v0.4.0-windows-x64-portable.exe`](https://github.com/ZeroDaylight0/github-GUI/releases/download/v0.4.0/grafit-v0.4.0-windows-x64-portable.exe) |
-| Windows 10/11, 32-bit (x86) | [`grafit-v0.4.0-windows-x86-setup.exe`](https://github.com/ZeroDaylight0/github-GUI/releases/download/v0.4.0/grafit-v0.4.0-windows-x86-setup.exe) | [`grafit-v0.4.0-windows-x86-portable.exe`](https://github.com/ZeroDaylight0/github-GUI/releases/download/v0.4.0/grafit-v0.4.0-windows-x86-portable.exe) |
-| macOS 11+, Intel and Apple Silicon | [`grafit-v0.4.0-macos-universal.dmg`](https://github.com/ZeroDaylight0/github-GUI/releases/download/v0.4.0/grafit-v0.4.0-macos-universal.dmg) | — |
-| Linux, any distribution | — | [`grafit-v0.4.0-linux-x86_64.AppImage`](https://github.com/ZeroDaylight0/github-GUI/releases/download/v0.4.0/grafit-v0.4.0-linux-x86_64.AppImage) |
-| Debian, Ubuntu, Mint | [`grafit-v0.4.0-linux-amd64.deb`](https://github.com/ZeroDaylight0/github-GUI/releases/download/v0.4.0/grafit-v0.4.0-linux-amd64.deb) | — |
-| Fedora, RHEL, openSUSE | [`grafit-v0.4.0-linux-x86_64.rpm`](https://github.com/ZeroDaylight0/github-GUI/releases/download/v0.4.0/grafit-v0.4.0-linux-x86_64.rpm) | — |
+| Windows 10/11, 64-bit | [`grafit-v1.0.0-windows-x64-setup.exe`](https://github.com/ZeroDaylight0/github-GUI/releases/download/v1.0.0/grafit-v1.0.0-windows-x64-setup.exe) | [`grafit-v1.0.0-windows-x64-portable.exe`](https://github.com/ZeroDaylight0/github-GUI/releases/download/v1.0.0/grafit-v1.0.0-windows-x64-portable.exe) |
+| Windows 10/11, 32-bit (x86) | [`grafit-v1.0.0-windows-x86-setup.exe`](https://github.com/ZeroDaylight0/github-GUI/releases/download/v1.0.0/grafit-v1.0.0-windows-x86-setup.exe) | [`grafit-v1.0.0-windows-x86-portable.exe`](https://github.com/ZeroDaylight0/github-GUI/releases/download/v1.0.0/grafit-v1.0.0-windows-x86-portable.exe) |
+| macOS 11+, Intel and Apple Silicon | [`grafit-v1.0.0-macos-universal.dmg`](https://github.com/ZeroDaylight0/github-GUI/releases/download/v1.0.0/grafit-v1.0.0-macos-universal.dmg) | — |
+| Linux, any distribution | — | [`grafit-v1.0.0-linux-x86_64.AppImage`](https://github.com/ZeroDaylight0/github-GUI/releases/download/v1.0.0/grafit-v1.0.0-linux-x86_64.AppImage) |
+| Debian, Ubuntu, Mint | [`grafit-v1.0.0-linux-amd64.deb`](https://github.com/ZeroDaylight0/github-GUI/releases/download/v1.0.0/grafit-v1.0.0-linux-amd64.deb) | — |
+| Fedora, RHEL, openSUSE | [`grafit-v1.0.0-linux-x86_64.rpm`](https://github.com/ZeroDaylight0/github-GUI/releases/download/v1.0.0/grafit-v1.0.0-linux-x86_64.rpm) | — |
 
 With [Scoop](https://scoop.sh) on Windows:
 
@@ -108,18 +149,11 @@ With [Scoop](https://scoop.sh) on Windows:
 scoop install https://raw.githubusercontent.com/ZeroDaylight0/github-GUI/main/packaging/scoop/grafit.json
 ```
 
-winget and Chocolatey manifests for each release are in [packaging](packaging) and attached to the release as `package-manifests.zip`; they are not in the public catalogues yet. From a clone:
-
-```powershell
-winget install --manifest packaging\winget\0.3.0      # needs: winget settings --enable LocalManifestFiles
-cd packaging\chocolatey; choco pack; choco install grafit -s .
-```
-
-Companies can roll out the per-machine MSI silently (`msiexec /i grafit-…-windows-x64.msi /qn`), see [silent installation](ARCHITECTURE.md#silent-installation).
+Each release also attaches `package-manifests.zip` with winget, Chocolatey and AUR files; they are not in the public catalogues yet. Companies can roll out the per-machine MSI silently with `msiexec /i … /qn`, see [silent installation](ARCHITECTURE.md#silent-installation).
 
 The portable `.exe` runs without installation. Grafit uses the system Git; on Windows without Git, the start screen installs a portable copy just for Grafit, and elsewhere get it from [git-scm.com](https://git-scm.com/downloads).
 
-Builds are not code-signed yet ([plan](docs/SIGNING.md)). On Windows, if SmartScreen appears, click **More info → Run anyway**; on macOS, right-click the app and choose **Open** the first time. Every release has [SHA-256 checksums](https://github.com/ZeroDaylight0/github-GUI/releases/download/v0.4.0/grafit-v0.4.0-SHA256SUMS.txt) and a software bill of materials.
+Builds are not code-signed yet ([plan](docs/SIGNING.md)). On Windows, if SmartScreen appears, click **More info → Run anyway**; on macOS, right-click the app and choose **Open** the first time. Every release has [SHA-256 checksums](https://github.com/ZeroDaylight0/github-GUI/releases/download/v1.0.0/grafit-v1.0.0-SHA256SUMS.txt) and a software bill of materials.
 
 ## Live demo
 
@@ -127,7 +161,7 @@ Builds are not code-signed yet ([plan](docs/SIGNING.md)). On Windows, if SmartSc
 
 ## Building
 
-You need [Node.js](https://nodejs.org) 20+, [Rust](https://rustup.rs) and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS.
+You need [Node.js](https://nodejs.org) 22+, [Rust](https://rustup.rs) and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS.
 
 ```sh
 npm install
@@ -149,18 +183,15 @@ npx playwright test   # end-to-end tests of the interface
 Grafit — быстрый клиент Git, GitHub, GitLab и Gitea для Windows, macOS и Linux. Простой режим для повседневной работы и продвинутый, когда нужны ветки, pull request, CI, rebase и всё остальное.
 
 - Дерево всего проекта: отмечаете файлы и папки, смотрите изменения, отменяете файл целиком или только его часть.
-- Отдельные коммиты через очередь, файлы можно перетаскивать мышкой в нужный коммит. Отмена последнего коммита одной кнопкой.
-- Вход через GitHub в браузере, как в VS Code, или по токену; GitHub Enterprise, GitLab и Gitea. Токены только в системном хранилище.
-- Fetch, pull и push, fetch в фоне, публикация репозитория с README, .gitignore и лицензией, клонирование из своего аккаунта.
-- Соавторы коммита, номер задачи из названия ветки, шаблон сообщения из настроек git.
-- Добавление в коммит отдельных кусков и даже отдельных строк, 3-way разрешение конфликтов, интерактивный rebase перетаскиванием, reflog, blame и история файла.
-- Worktree, подмодули, Git LFS с блокировкой файлов, подпись коммитов, хуки, патчи, SSH-ключи (в том числе на аппаратном ключе FIDO2), консоль git.
-- Вкладки с репозиториями и группы: fetch или pull всей группы разом.
-- Большие репозитории: виртуальная прокрутка, потоковый вывод git, частичное, неглубокое и разреженное клонирование, настройки для монорепозиториев. Проверено на ядре Linux, Chromium и nixpkgs.
-- Pull request на GitHub, GitLab, Gitea, Bitbucket Data Center и Azure DevOps: файлы, комментарии к строкам, одобрение и слияние прямо в программе. Задачи, релизы, CI с логами, включая Jenkins.
-- Grafit как difftool и mergetool для git в командной строке.
-- Чат с моделью справа (Ctrl+L): OpenAI, Anthropic, Gemini, OpenRouter, Ollama и любые совместимые с OpenAI серверы, список моделей подгружается сам, ключ в системном хранилище.
-- Liquid Glass, восемь встроенных фонов или своя картинка, темы, цвета, шрифты, палитра команд, звуки уведомлений.
-- Для компаний: прокси (в том числе NTLM и Kerberos для git), корпоративный сертификат, офлайн-режим, политика администратора, MSI для тихой установки, winget и Chocolatey, без телеметрии.
+- Отдельные коммиты через очередь, файлы можно перетаскивать мышкой в нужный коммит.
+- Безопасные операции: перед reset, rebase, слиянием и удалением ветки видно, что пропадёт; сохраняется точка восстановления вместе с незакоммиченными файлами.
+- Git Doctor находит типичные поломки и показывает команды исправления до запуска. Мастер bisect ищет коммит, после которого всё сломалось.
+- Рабочие пространства агентов: отдельный worktree под задачу, запуск консольного помощника и тестов, перенос файлов, кусков и коммитов обратно.
+- Просмотр изменений: подсветка слов и синтаксиса, перемещённые блоки, режим без пробелов, сравнение картинок, JSON и CSV.
+- Вход через GitHub в браузере или по токену; GitHub Enterprise, GitLab, Gitea, Bitbucket Data Center и Azure DevOps. Токены только в системном хранилище.
+- Pull request, задачи, релизы и CI с логами прямо в программе, включая Jenkins.
+- Построчный стейджинг, 3-way разрешение конфликтов, интерактивный rebase, reflog, blame, вкладки и группы репозиториев, большие репозитории.
+- Liquid Glass, фоны, темы, палитра команд, звуки уведомлений, чат с моделью на выбор.
+- Для компаний: прокси, корпоративный сертификат, офлайн-режим, политика администратора, MSI для тихой установки, без телеметрии.
 
 Скачать: [Releases](https://github.com/ZeroDaylight0/github-GUI/releases/latest). Для 64-битной Windows нужен файл `x64`, для 32-битной — `x86` (это то же, что «x32»). Попробовать в браузере: [демо](https://zerodaylight0.github.io/github-GUI/). План развития — в [ROADMAP.md](ROADMAP.md).
