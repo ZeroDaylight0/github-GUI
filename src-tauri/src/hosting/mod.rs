@@ -11,6 +11,7 @@ pub(crate) mod gitea;
 mod github;
 mod gitlab;
 pub(crate) mod http;
+pub(crate) mod jenkins;
 
 use std::path::{Path, PathBuf};
 
@@ -499,6 +500,7 @@ fn account_by_id(state: &Accounts, id: &str) -> Result<(Account, String)> {
 #[tauri::command]
 pub fn hosting_repo(state: State<'_, Accounts>, path: PathBuf) -> Result<HostedRepo> {
     let t = target(&state, &path)?;
+    let f = features(t.provider);
     Ok(HostedRepo {
         provider: t.provider,
         host: t.host,
@@ -506,7 +508,10 @@ pub fn hosting_repo(state: State<'_, Accounts>, path: PathBuf) -> Result<HostedR
         name: t.name,
         web_url: t.web_url,
         account: t.account.map(|a| a.login),
-        features: features(t.provider),
+        features: Features {
+            ci: f.ci || jenkins::config(&path).is_some(),
+            ..f
+        },
     })
 }
 
@@ -532,8 +537,21 @@ pub async fn hosting_issues(
 
 #[tauri::command]
 pub async fn hosting_runs(state: State<'_, Accounts>, path: PathBuf) -> Result<Vec<WorkflowRun>> {
-    let t = target(&state, &path)?;
-    with_forge!(t.provider, f => f.runs(&t).await)
+    let forge = async {
+        let t = target(&state, &path)?;
+        with_forge!(t.provider, f => f.runs(&t).await)
+    };
+    let mut runs = match forge.await {
+        Ok(r) => r,
+        // A Jenkins-only setup still lists its builds when the host has no CI of its own.
+        Err(_) if jenkins::config(&path).is_some() => Vec::new(),
+        Err(e) => return Err(e),
+    };
+    if let Some(builds) = jenkins::builds(&path).await? {
+        runs.extend(builds);
+        runs.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+    }
+    Ok(runs)
 }
 
 #[tauri::command]
@@ -542,6 +560,9 @@ pub async fn hosting_run_jobs(
     path: PathBuf,
     run: u64,
 ) -> Result<Vec<RunJob>> {
+    if run >= jenkins::ID_BASE {
+        return jenkins::jobs(&path, run).await;
+    }
     let t = target(&state, &path)?;
     with_forge!(t.provider, f => f.run_jobs(&t, run).await)
 }
@@ -554,8 +575,12 @@ pub async fn hosting_job_log(
     run: u64,
     job: u64,
 ) -> Result<String> {
-    let t = target(&state, &path)?;
-    let log = with_forge!(t.provider, f => f.job_log(&t, run, job).await)?;
+    let log = if run >= jenkins::ID_BASE {
+        jenkins::log(&path, run).await?
+    } else {
+        let t = target(&state, &path)?;
+        with_forge!(t.provider, f => f.job_log(&t, run, job).await)?
+    };
     Ok(tail(&log, 2 * 1024 * 1024))
 }
 

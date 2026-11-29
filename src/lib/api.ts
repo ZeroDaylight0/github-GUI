@@ -367,6 +367,12 @@ export interface CloneOptions {
   singleBranch?: boolean;
 }
 
+export interface JenkinsConfig {
+  url: string;
+  user: string;
+  hasToken: boolean;
+}
+
 export interface ScaleInfo {
   trackedFiles: number;
   partial: string | null;
@@ -501,6 +507,10 @@ const real = {
   sparseSet: (path: string, folders: string[]) => invoke<ScaleInfo>("sparse_set", { path, folders }),
   repoFolders: (path: string, parent?: string) => invoke<string[]>("repo_folders", { path, parent }),
   repoUnshallow: (path: string) => invoke<ScaleInfo>("repo_unshallow", { path }),
+  jenkinsConfig: (path: string) => invoke<JenkinsConfig | null>("jenkins_config", { path }),
+  /** An empty url removes the setup; a missing token keeps the saved one. */
+  jenkinsConfigure: (path: string, url: string, user: string, token?: string) =>
+    invoke<JenkinsConfig | null>("jenkins_configure", { path, url, user, token }),
   repoBranches: (path: string) => invoke<Branch[]>("repo_branches", { path }),
   branchCheckout: (path: string, name: string) => invoke<void>("branch_checkout", { path, name }),
   branchCreate: (path: string, name: string, checkout: boolean, start?: string) =>

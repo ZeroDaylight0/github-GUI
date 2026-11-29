@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { api, isTauri, type Hook, type LfsInfo, type ScaleInfo, type ScaleSettings, type LfsLock, type Signing, type SshKey, type Submodule, type Worktree } from "$lib/api";
+  import { api, isTauri, type Hook, type JenkinsConfig, type LfsInfo, type ScaleInfo, type ScaleSettings, type LfsLock, type Signing, type SshKey, type Submodule, type Worktree } from "$lib/api";
   import { i18n, fmt } from "$lib/i18n/index.svelte";
   import { project } from "$lib/stores/project.svelte";
   import { accounts } from "$lib/stores/accounts.svelte";
@@ -32,6 +32,30 @@
   let folders = $state<string[] | null>(null);
   let sparsePick = $state<string[]>([]);
   let sparseExtra = $state("");
+  let jenkins = $state<JenkinsConfig | null>(null);
+  let jUrl = $state("");
+  let jUser = $state("");
+  let jToken = $state("");
+  let jBusy = $state(false);
+
+  function setJenkins(c: JenkinsConfig | null) {
+    jenkins = c;
+    jUrl = c?.url ?? "";
+    jUser = c?.user ?? "";
+    jToken = "";
+  }
+
+  async function saveJenkins(remove = false) {
+    jBusy = true;
+    try {
+      setJenkins(await api.jenkinsConfigure(path, remove ? "" : jUrl.trim(), jUser.trim(), jToken || undefined));
+      toasts.ok(remove ? t.jenkinsRemoved : t.jenkinsSaved);
+    } catch (e) {
+      toasts.error(t.opFailed, e);
+    } finally {
+      jBusy = false;
+    }
+  }
 
   function editable(i: ScaleInfo): ScaleSettings {
     return { fsmonitor: i.fsmonitor, untrackedCache: i.untrackedCache, manyFiles: i.manyFiles, commitGraph: i.commitGraph, maintenance: i.maintenance };
@@ -133,6 +157,7 @@
       safe(api.sshKeys(), []),
     ]);
     setScale(await safe(api.scaleInfo(p), null));
+    setJenkins(await safe(api.jenkinsConfig(p), null));
   }
 
   onMount(load);
@@ -259,6 +284,23 @@
       </form>
     </section>
   {/if}
+
+  <section class="card" aria-labelledby="jenkins-title">
+    <h3 id="jenkins-title"><Icon name="play" size={15} />{t.jenkinsTitle}{#if jenkins}<span class="chip ok">{t.jenkinsConnected}</span>{/if}</h3>
+    <p class="hint">{t.jenkinsHint}</p>
+    <form class="stack" onsubmit={(e) => (e.preventDefault(), saveJenkins())}>
+      <input class="input mono" inputmode="url" spellcheck="false" placeholder="https://ci.example.com/job/app" bind:value={jUrl} aria-label={t.jenkinsUrl} disabled={jBusy} />
+      <div class="row">
+        <input class="input" placeholder={t.jenkinsUser} bind:value={jUser} aria-label={t.jenkinsUser} autocomplete="off" disabled={jBusy} />
+        <input class="input" type="password" placeholder={t.jenkinsToken} bind:value={jToken} aria-label={t.jenkinsToken} autocomplete="off" disabled={jBusy} />
+      </div>
+      {#if jenkins?.hasToken}<small class="hint">{t.jenkinsTokenSaved}</small>{/if}
+      <div class="row">
+        <button class="btn small primary" disabled={jBusy || !jUrl.trim()}>{t.jenkinsSave}</button>
+        {#if jenkins}<button type="button" class="btn small" disabled={jBusy} onclick={() => saveJenkins(true)}>{t.jenkinsRemove}</button>{/if}
+      </div>
+    </form>
+  </section>
 
   <section class="card">
     <h3><Icon name="branch" size={15} />{t.worktrees}</h3>
@@ -466,6 +508,22 @@
   .row .input {
     height: 30px;
     font-size: 12px;
+  }
+
+  .stack {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .stack > .input {
+    height: 30px;
+    font-size: 12px;
+  }
+
+  .stack .row .input {
+    flex: 1;
+    min-width: 0;
   }
 
   .wrap {

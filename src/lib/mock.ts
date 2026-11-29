@@ -42,6 +42,7 @@ import type {
   FileList,
   CloneOptions,
   ScaleInfo,
+  JenkinsConfig,
   ScaleSettings,
   CommandEntry,
   Stash,
@@ -61,6 +62,7 @@ import { aiMock, toolMock } from "./mock-ai";
 
 export const DEMO_PATH = "C:\\Projects\\shop-api";
 
+let jenkins: JenkinsConfig | null = null;
 let scale: ScaleInfo = {
   trackedFiles: 1_284,
   partial: null,
@@ -240,6 +242,14 @@ export const mock = {
     if (parent) return [];
     if (largeCount) return [...new Set((await largeList()).map((f) => f.split("/")[0]))].slice(0, 200);
     return ["docs", "scripts", "src", "tests"];
+  },
+  jenkinsConfig: async (): Promise<JenkinsConfig | null> => jenkins,
+  jenkinsConfigure: async (_p: string, url: string, user: string, token?: string): Promise<JenkinsConfig | null> => {
+    await wait(300);
+    if (!url.trim()) return (jenkins = null);
+    if (!/^https?:\/\//.test(url.trim())) throw new Error("Paste the job's address, for example https://ci.example.com/job/shop-api");
+    jenkins = { url: url.trim().replace(/\/+$/, ""), user, hasToken: !!token || !!jenkins?.hasToken };
+    return jenkins;
   },
   repoUnshallow: async (): Promise<ScaleInfo> => {
     await wait(600);
