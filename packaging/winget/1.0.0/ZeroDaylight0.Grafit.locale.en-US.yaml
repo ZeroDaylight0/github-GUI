@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
 PackageIdentifier: ZeroDaylight0.Grafit
-PackageVersion: 0.3.0
+PackageVersion: 1.0.0
 PackageLocale: en-US
 Publisher: Grafit
 PublisherUrl: https://github.com/ZeroDaylight0/github-GUI
@@ -17,6 +17,6 @@ Tags:
   - gitlab
   - gitea
   - version-control
-ReleaseNotesUrl: https://github.com/ZeroDaylight0/github-GUI/releases/tag/v0.3.0
+ReleaseNotesUrl: https://github.com/ZeroDaylight0/github-GUI/releases/tag/v1.0.0
 ManifestType: defaultLocale
 ManifestVersion: 1.6.0

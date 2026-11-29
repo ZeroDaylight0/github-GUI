@@ -2,14 +2,14 @@
 <package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
   <metadata>
     <id>grafit</id>
-    <version>0.3.0</version>
+    <version>1.0.0</version>
     <title>Grafit</title>
     <authors>Grafit</authors>
     <projectUrl>https://github.com/ZeroDaylight0/github-GUI</projectUrl>
     <licenseUrl>https://github.com/ZeroDaylight0/github-GUI/blob/main/LICENSE</licenseUrl>
     <requireLicenseAcceptance>false</requireLicenseAcceptance>
     <projectSourceUrl>https://github.com/ZeroDaylight0/github-GUI</projectSourceUrl>
-    <releaseNotes>https://github.com/ZeroDaylight0/github-GUI/releases/tag/v0.3.0</releaseNotes>
+    <releaseNotes>https://github.com/ZeroDaylight0/github-GUI/releases/tag/v1.0.0</releaseNotes>
     <tags>git github gitlab gitea gui</tags>
     <summary>Fast desktop client for Git, GitHub, GitLab and Gitea</summary>
     <description>Grafit is a fast desktop client for Git with a simple mode for everyday work and an advanced mode for branches, pull requests, CI and releases. It works with GitHub, GitLab, Gitea, Bitbucket and Azure DevOps.</description>
