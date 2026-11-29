@@ -17,3 +17,4 @@ pub mod shell;
 pub mod stash;
 pub mod status;
 pub mod sync;
+pub mod workspaces;
