@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { fade, scale } from "svelte/transition";
   import { api, type Diff, type FileChange } from "$lib/api";
   import { i18n, fmt } from "$lib/i18n/index.svelte";
@@ -9,6 +9,12 @@
   import { parseDiff, hunkPatch, hunkStats, linesPatch, type ParsedDiff } from "$lib/git/patch";
   import { tip } from "$lib/tooltip";
   import Icon from "./Icon.svelte";
+  import DiffBlock from "./stage/DiffBlock.svelte";
+  import DiffLine from "./stage/DiffLine.svelte";
+  import CompareView from "./stage/CompareView.svelte";
+  import { compareKind } from "$lib/diff/structured";
+  import { hunkWords } from "$lib/diff/words";
+  import { movedLines } from "$lib/diff/moved";
 
   let {
     change,
@@ -54,10 +60,18 @@
     picked = next;
   }
 
+  let ignoreSpace = $state(false);
+  const comparable = $derived(compareKind(change.path));
+  // Pictures have no useful text diff, so they open compared.
+  let comparing = $state(untrack(() => compareKind(change.path) === "image"));
+
   async function load(full = false) {
     error = null;
     try {
-      if (byHunk) {
+      if (ignoreSpace) {
+        diff = await api.diffIgnoringSpace(project.repo!.path, change.path);
+        parsed = null;
+      } else if (byHunk) {
         const text = await api.fileDiff(project.repo!.path, change.path, view === "staged");
         parsed = parseDiff(text);
         diff = { text, truncated: false, binary: text.includes("\nBinary files ") };
@@ -132,12 +146,20 @@
       {#if onhistory && change.kind !== "untracked"}
         <button class="btn small" onclick={() => onhistory(change.path)} use:tip={t.fileHistoryHint}><Icon name="history" size={12} />{t.fileHistory}</button>
       {/if}
+      {#if comparable}
+        <button class="btn small" class:primary={comparing} aria-pressed={comparing} onclick={() => (comparing = !comparing)}>{i18n.t.stage.view.compare}</button>
+      {/if}
+      {#if byHunk}
+        <button class="btn small" class:primary={ignoreSpace} aria-pressed={ignoreSpace} use:tip={i18n.t.stage.view.ignoreSpaceHint} onclick={() => ((ignoreSpace = !ignoreSpace), (picked = new Set()), load())}>{i18n.t.stage.view.ignoreSpace}</button>
+      {/if}
       <button class="btn small danger" onclick={() => ondiscard(change)}><Icon name="undo" size={12} />{t.discard}</button>
       <button class="btn icon small" aria-label={i18n.t.common.cancel} onclick={onclose}><Icon name="close" size={13} /></button>
     </div>
     <div class="body mono">
       {#if error}
         <div class="error-box">{error}</div>
+      {:else if comparing && comparable}
+        <CompareView file={change.path} kind={comparable} oldFile={change.origPath ?? undefined} />
       {:else if !diff}
         <span class="spinner"></span>
       {:else if diff.binary}
@@ -146,6 +168,8 @@
         {#each parsed.hunks as h, i (i + h.header)}
           {@const s = hunkStats(h)}
           {@const sel = pickedIn(i).size}
+          {@const words = hunkWords(h.lines)}
+          {@const moved = movedLines(h.lines)}
           <div class="hunk">
             <div class="hunk-head">
               <span class="hh">{h.header}</span>
@@ -161,14 +185,14 @@
             </div>
             {#each numbered(h.header, h.lines) as row, j (j)}
               {@const pickable = settings.mode === "advanced" && (row.l.startsWith("+") || row.l.startsWith("-"))}
-              <div class="ln {kind(row.l)}" class:picked={picked.has(`${i}:${j}`)}>{#if pickable}<button class="no pick" aria-pressed={picked.has(`${i}:${j}`)} aria-label={t.pickLine} onclick={(e) => togglePick(i, j, e.shiftKey)}>{row.n}</button>{:else}<span class="no">{row.n}</span>{/if}{row.l || " "}</div>
+              <div class="ln {kind(row.l)}" class:picked={picked.has(`${i}:${j}`)} class:moved={moved.has(j)}>{#if pickable}<button class="no pick" aria-pressed={picked.has(`${i}:${j}`)} aria-label={t.pickLine} onclick={(e) => togglePick(i, j, e.shiftKey)}>{row.n}</button>{:else}<span class="no">{row.n}</span>{/if}<DiffLine line={row.l} path={change.path} words={words.get(j)} /></div>
             {/each}
           </div>
         {:else}
           <div class="note">{view === "staged" ? t.nothingStaged : t.nothingHere}</div>
         {/each}
       {:else}
-        {#each plainLines as l, i (i)}<div class="ln {kind(l)}">{l || " "}</div>{/each}
+        <DiffBlock text={diff.text} path={change.path} />
         {#if diff.truncated}
           <div class="note">{i18n.t.advanced.truncated} <button class="btn small" onclick={() => load(true)}>{i18n.t.advanced.showAnyway}</button></div>
         {/if}
@@ -287,6 +311,9 @@
   .ln {
     padding: 0 12px 0 0;
     white-space: pre;
+    /* Lines off screen are not laid out, so very long files stay smooth. */
+    content-visibility: auto;
+    contain-intrinsic-size: auto 19px;
   }
 
   .no {
@@ -320,6 +347,11 @@
   .no.pick:hover {
     color: var(--text);
     background: color-mix(in srgb, var(--accent) 16%, transparent);
+  }
+
+  .ln.moved {
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+    color: var(--text-2);
   }
 
   .ln.picked {

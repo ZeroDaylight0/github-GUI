@@ -12,6 +12,11 @@
   import VirtualRows from "./VirtualRows.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import RebaseDialog from "./RebaseDialog.svelte";
+  import DiffBlock from "./stage/DiffBlock.svelte";
+  import CompareView from "./stage/CompareView.svelte";
+  import { compareKind } from "$lib/diff/structured";
+  import { safety } from "$lib/stores/safety.svelte";
+  import { tip } from "$lib/tooltip";
   import type { ReflogEntry } from "$lib/api";
   import { timeAgo } from "$lib/time";
 
@@ -90,14 +95,14 @@
           project.op(h.opFailed, (p) => api.commitRevert(p, c.oid), fmt(h.revertDone, { sha: short(c) })),
         );
         break;
-      case "reset":
-        guard(
-          h.resetTitle,
-          fmt(mode === "hard" ? h.resetHardText : h.resetText, { sha: short(c) }),
-          h.reset,
-          () => project.op(h.opFailed, (p) => api.repoReset(p, c.oid, mode!), fmt(h.resetDone, { sha: short(c) })),
-        );
+      case "reset": {
+        const run = () => project.op(h.opFailed, (p) => api.repoReset(p, c.oid, mode!), fmt(h.resetDone, { sha: short(c) }));
+        // Safe operations show what is at stake; without them, the plain question.
+        if (settings.safeOps) {
+          if (await safety.allow(path, { kind: "reset", target: c.oid, mode: mode! })) await run();
+        } else guard(h.resetTitle, fmt(mode === "hard" ? h.resetHardText : h.resetText, { sha: short(c) }), h.reset, run);
         break;
+      }
       case "undo":
         await project.op(h.undoFailed, (p) => api.commitUndo(p), h.undone);
         break;
@@ -186,9 +191,17 @@
     if (files[0]) openFile(files[0].path);
   }
 
+  let ignoreSpace = $state(false);
+  let comparing = $state(false);
+  const kind = $derived(file ? compareKind(file) : null);
+
   async function openFile(path: string, full = false) {
+    // Pictures have no useful text diff, so they open compared.
+    if (path !== file) comparing = compareKind(path) === "image";
     file = path;
-    diff = await api.commitDiff(project.repo!.path, selected!.oid, path, full);
+    diff = ignoreSpace
+      ? await api.diffIgnoringSpace(project.repo!.path, path, selected!.oid)
+      : await api.commitDiff(project.repo!.path, selected!.oid, path, full);
   }
 
   const rtf = $derived(new Intl.RelativeTimeFormat(i18n.locale, { numeric: "auto" }));
@@ -200,20 +213,6 @@
     if (abs < 86400 * 30) return rtf.format(Math.round(s / 86400), "day");
     return new Date(time * 1000).toLocaleDateString(i18n.locale);
   }
-
-  function lineClass(line: string) {
-    if (line.startsWith("+++") || line.startsWith("---") || line.startsWith("diff ") || line.startsWith("index ")) return "meta";
-    if (line.startsWith("@@")) return "hunk";
-    if (line.startsWith("+")) return "add";
-    if (line.startsWith("-")) return "del";
-    return "";
-  }
-
-  const diffLines = $derived(
-    diff && !diff.binary
-      ? diff.text.split("\n").filter((l) => !/^(diff |index |--- |\+\+\+ )/.test(l))
-      : [],
-  );
 
   function refClass(ref: string) {
     if (ref.startsWith("tag: ")) return "tag";
@@ -362,13 +361,21 @@
           </button>
         {/each}
       </div>
+      {#if file}
+        <div class="diff-tools">
+          {#if kind}
+            <button class="btn small" class:primary={comparing} aria-pressed={comparing} onclick={() => (comparing = !comparing)}>{i18n.t.stage.view.compare}</button>
+          {/if}
+          <button class="btn small" class:primary={ignoreSpace} aria-pressed={ignoreSpace} use:tip={i18n.t.stage.view.ignoreSpaceHint} onclick={() => ((ignoreSpace = !ignoreSpace), openFile(file!))}>{i18n.t.stage.view.ignoreSpace}</button>
+        </div>
+      {/if}
       <div class="diff mono">
-        {#if diff?.binary}
+        {#if comparing && kind && file}
+          <CompareView {file} {kind} oid={selected.oid} />
+        {:else if diff?.binary}
           <div class="empty">{t.binary}</div>
-        {:else if diff}
-          {#each diffLines as line, i (i)}
-            <div class="dl {lineClass(line)}">{line || " "}</div>
-          {/each}
+        {:else if diff && file}
+          <DiffBlock text={diff.text} path={file} />
           {#if diff.truncated}
             <div class="truncated">
               {t.truncated}
@@ -687,6 +694,8 @@
 
   .diff {
     flex: 1;
+    display: flex;
+    flex-direction: column;
     overflow: auto;
     padding: 8px 0;
     font-size: 12px;
@@ -695,25 +704,12 @@
     user-select: text;
   }
 
-  .dl {
-    padding: 0 14px;
-    white-space: pre;
-    color: var(--text-2);
-  }
-
-  .dl.hunk {
-    color: var(--text-faint);
-    margin-top: 6px;
-  }
-
-  .dl.add {
-    background: var(--diff-add-bg);
-    color: var(--diff-add-text);
-  }
-
-  .dl.del {
-    background: var(--diff-del-bg);
-    color: var(--diff-del-text);
+  .diff-tools {
+    display: flex;
+    justify-content: flex-end;
+    gap: 6px;
+    padding: 6px 10px;
+    border-top: 1px solid var(--line);
   }
 
   .truncated {

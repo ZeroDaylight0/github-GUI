@@ -75,6 +75,10 @@
 
   --shadow-pop: 0 18px 40px -18px rgb(0 0 0 / 0.9);
   --scrollbar: #2c2639;
+
+  --code-kw: #c3a6ff;
+  --code-str: #f0c38a;
+  --code-num: #8fd3ff;
 }
 
 :root[data-theme="light"] {
@@ -119,4 +123,8 @@
 
   --shadow-pop: 0 18px 40px -20px rgb(40 20 80 / 0.35);
   --scrollbar: #cfc7dc;
+
+  --code-kw: #5b2bc9;
+  --code-str: #8a4b00;
+  --code-num: #0b5c8c;
 }
