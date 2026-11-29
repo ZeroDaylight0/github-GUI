@@ -1,3 +1,4 @@
+// @ts-nocheck: a plain Node script for the tests, outside the app's type checking.
 // Serves the production build with the Content Security Policy from tauri.conf.json, the
 // way the desktop app applies it: hashes of inline scripts are added to script-src.
 import { createServer } from "node:http";
