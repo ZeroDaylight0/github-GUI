@@ -26,6 +26,16 @@
   import RepoTools from "../RepoTools.svelte";
   import PublishDialog from "../PublishDialog.svelte";
   import { tip } from "$lib/tooltip";
+  import { fly } from "svelte/transition";
+  import { onMount } from "svelte";
+  import { ai } from "$lib/stores/ai.svelte";
+  import AiChat from "../ai/AiChat.svelte";
+
+  import { shortcuts } from "$lib/stores/shortcuts.svelte";
+
+  onMount(() => void ai.init());
+  $effect(() => shortcuts.on("aiChat", () => ai.togglePanel()));
+  const chatTip = $derived(`${i18n.t.hub.aiChat}${shortcuts.map.aiChat ? ` (${shortcuts.map.aiChat})` : ""}`);
 
   let {
     section = $bindable("changes"),
@@ -90,6 +100,18 @@
         {#if item.id === "changes" && pending}<span class="num-badge solid rail-badge">{pending > 99 ? "99+" : pending}</span>{/if}
       </button>
     {/each}
+    <span class="sep" aria-hidden="true"></span>
+    <button
+      class="rail-btn ai-btn"
+      class:on={ai.panelOpen}
+      aria-label={h.aiChat}
+      aria-pressed={ai.panelOpen}
+      use:tip={chatTip}
+      onclick={() => ai.togglePanel()}
+    >
+      <Icon name="sparkle" size={17} />
+      {#if ai.busy && !ai.panelOpen}<span class="ai-dot"></span>{/if}
+    </button>
     <span class="grow"></span>
     <button class="rail-btn" aria-label={t.repoSettings} use:tip={t.repoSettings} onclick={() => ui.openSettings()}>
       <Icon name="settings" size={17} />
@@ -102,6 +124,11 @@
   <div class="col">
     <header class="top">
       {@render header()}
+      {#if simple}
+        <button class="sync icon-only" class:accent={ai.panelOpen} aria-label={h.aiChat} aria-pressed={ai.panelOpen} use:tip={chatTip} onclick={() => ai.togglePanel()}>
+          <Icon name="sparkle" size={15} />
+        </button>
+      {/if}
       {#if hasRemote}
         <button class="sync icon-only" disabled={!!project.syncing} use:tip={h.fetchHint} aria-label={h.fetch} onclick={() => project.fetch()}>
           {#if project.syncing === "fetch"}<span class="spinner"></span>{:else}<Icon name="fetch" size={15} />{/if}
@@ -156,7 +183,14 @@
       <CommandLog onexpand={() => (section = "terminal")} />
     {/if}
   </div>
+
+  {#if ai.panelOpen}
+    <div class="ai-wrap" transition:fly={{ x: 24, duration: 180 }}>
+      <AiChat />
+    </div>
+  {/if}
 </div>
+
 
 <style>
   .adv {
@@ -212,6 +246,33 @@
 
   .grow {
     flex: 1;
+  }
+
+  .sep {
+    width: 24px;
+    height: 1px;
+    margin: 4px 0;
+    background: var(--line);
+  }
+
+  .ai-btn.on {
+    color: var(--accent-text);
+  }
+
+  .ai-dot {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
+  .ai-wrap {
+    flex: none;
+    display: flex;
+    min-height: 0;
   }
 
   .col {

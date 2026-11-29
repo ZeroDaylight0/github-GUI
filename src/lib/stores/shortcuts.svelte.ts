@@ -15,6 +15,7 @@ export type ActionId =
   | "pull"
   | "push"
   | "goHome"
+  | "aiChat"
   | "closeOverlay";
 
 export const defaultShortcuts: Record<ActionId, string> = {
@@ -34,6 +35,7 @@ export const defaultShortcuts: Record<ActionId, string> = {
   pull: "Ctrl+Shift+P",
   push: "Ctrl+P",
   goHome: "Ctrl+Shift+H",
+  aiChat: "Ctrl+L",
   closeOverlay: "Escape",
 };
 
