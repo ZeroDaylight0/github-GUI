@@ -31,8 +31,18 @@ fn probe(path: &Path, source: &'static str) -> Option<GitBinary> {
     })
 }
 
+/// Where Grafit keeps its own portable Git (MinGit on Windows).
+pub fn bundled_dir() -> Option<PathBuf> {
+    Some(dirs::data_local_dir()?.join("Grafit").join("git"))
+}
+
+/// The portable Git in [`bundled_dir`], when it is there and runs.
+pub fn probe_bundled() -> Option<GitBinary> {
+    bundled_candidate().and_then(|p| probe(&p, "bundled"))
+}
+
 fn bundled_candidate() -> Option<PathBuf> {
-    let base = dirs::data_local_dir()?.join("Grafit").join("git");
+    let base = bundled_dir()?;
     let exe = if cfg!(windows) {
         base.join("cmd").join("git.exe")
     } else {

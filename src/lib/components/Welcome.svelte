@@ -7,6 +7,7 @@
   import { api, type GitBinary } from "$lib/api";
   import { pickFolder, openExternal } from "$lib/folders";
   import { tip } from "$lib/tooltip";
+  import { toasts } from "$lib/stores/toasts.svelte";
   import AccountList from "./AccountList.svelte";
   import CloneDialog from "./CloneDialog.svelte";
   import RepoGroups from "./RepoGroups.svelte";
@@ -22,6 +23,21 @@
   let cloneUrl = $state("");
   let cloneChoice = $state(emptyChoice());
   let cloning = $state(false);
+
+  const windows = typeof navigator !== "undefined" && /Windows/.test(navigator.userAgent);
+  let installingGit = $state(false);
+
+  async function installPortableGit() {
+    installingGit = true;
+    try {
+      git = await api.mingitInstall();
+      toasts.ok(h.portableGitDone, git.version);
+    } catch (e) {
+      toasts.error(h.portableGitFailed, e);
+    } finally {
+      installingGit = false;
+    }
+  }
 
   function checkGit() {
     api
@@ -173,6 +189,11 @@
         {:else}
           <p class="card-hint">{h.gitMissingHint}</p>
           <div class="git-actions">
+            {#if windows}
+              <button class="primary" disabled={installingGit} onclick={installPortableGit} use:tip={h.portableGitHint}>
+                {#if installingGit}<span class="spinner"></span>{h.portableGitBusy}{:else}{h.portableGit}{/if}
+              </button>
+            {/if}
             <button class="secondary" onclick={() => openExternal("https://git-scm.com/downloads")}>{h.installGit}</button>
             <button class="secondary" onclick={checkGit}>{h.checkAgain}</button>
           </div>

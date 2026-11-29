@@ -495,6 +495,8 @@ const real = {
   repoCommit: (path: string, plans: CommitPlan[]) =>
     invoke<CommitResult[]>("repo_commit", { path, plans }),
   gitInfo: () => invoke<GitBinary | null>("git_info"),
+  /** Windows: downloads MinGit, checks its published SHA-256 and keeps it for Grafit. */
+  mingitInstall: () => invoke<GitBinary>("mingit_install"),
   repoOpen: (path: string) => invoke<RepoInfo>("repo_open", { path }),
   repoInit: (path: string, defaultBranch = "main") =>
     invoke<RepoInfo>("repo_init", { path, defaultBranch }),

@@ -248,7 +248,7 @@ export const en: Dictionary = {
     add: "Add",
     gitFound: "Using Git",
     gitPath: "Path",
-    gitMissing: "Git was not found. An install button and bundled Git are coming here soon.",
+    gitMissing: "Git was not found. On Windows the start screen can install a portable Git for Grafit.",
     notificationsSoon: "Custom notifications with sounds (off, Windows sounds or your own files) are coming in an upcoming update.",
     version: "Version",
     license: "MIT License",

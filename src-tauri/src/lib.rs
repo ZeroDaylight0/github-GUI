@@ -4,6 +4,7 @@ mod commands;
 mod error;
 mod git;
 mod hosting;
+mod mingit;
 mod net;
 mod oauth;
 mod system;
@@ -104,6 +105,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             tray::set_tray_labels,
             commands::git_info,
+            mingit::mingit_install,
             commands::repo_open,
             commands::repo_init,
             commands::repo_clone,

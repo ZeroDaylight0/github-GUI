@@ -187,7 +187,13 @@ let behind = 2;
 export const mock = {
   ...aiMock,
   ...toolMock,
-  gitInfo: async (): Promise<GitBinary> => ({ path: "C:\\Program Files\\Git\\cmd\\git.exe", version: "2.47.1", source: "system" }),
+  gitInfo: async (): Promise<GitBinary | null> =>
+    localStorage.getItem("grafit.demo.noGit") ? null : { path: "C:\\Program Files\\Git\\cmd\\git.exe", version: "2.47.1", source: "system" },
+  mingitInstall: async (): Promise<GitBinary> => {
+    await wait(800);
+    localStorage.removeItem("grafit.demo.noGit");
+    return { path: "C:\\Users\\dev\\AppData\\Local\\Grafit\\git\\cmd\\git.exe", version: "2.47.1.windows.1", source: "bundled" };
+  },
   repoOpen: async (path: string): Promise<RepoInfo> => ({
     path,
     name: path.split(/[\\/]/).pop() ?? path,
