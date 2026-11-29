@@ -84,15 +84,21 @@ impl Forge for Gitea {
             "head": pull.head,
             "base": pull.base,
         });
-        let v = self
-            .send(
-                t,
-                Method::POST,
-                &format!("/repos/{}/{}/pulls", t.owner, t.name),
-                Some(body),
-            )
-            .await?;
-        Ok(s(&v["html_url"]))
+        // Gitea marks a repository as non-empty in a background queue after the first push,
+        // and refuses pull requests (404) until then; a branch published a moment ago is the
+        // usual case, so wait briefly and try again.
+        let path = format!("/repos/{}/{}/pulls", t.owner, t.name);
+        let mut attempt = 0;
+        loop {
+            match self.send(t, Method::POST, &path, Some(body.clone())).await {
+                Ok(v) => return Ok(s(&v["html_url"])),
+                Err(e) if attempt < 5 && e.to_string().starts_with("Not found") => {
+                    attempt += 1;
+                    tokio::time::sleep(std::time::Duration::from_millis(400 * attempt)).await;
+                }
+                Err(e) => return Err(e),
+            }
+        }
     }
 
     async fn pull_detail(&self, t: &Target, number: u64) -> Result<PullDetail> {

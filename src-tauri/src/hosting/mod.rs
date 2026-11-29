@@ -7,7 +7,7 @@
 
 mod azure;
 mod bitbucket;
-mod gitea;
+pub(crate) mod gitea;
 mod github;
 mod gitlab;
 pub(crate) mod http;

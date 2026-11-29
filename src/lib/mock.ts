@@ -98,6 +98,24 @@ const largeCount = (() => {
   }
 })();
 let largeFiles: string[] | null = null;
+/** `localStorage["grafit.demo.filesUrl"]`: a real repository's `git ls-files` output instead. */
+const largeFilesUrl = (() => {
+  try {
+    return localStorage.getItem("grafit.demo.filesUrl");
+  } catch {
+    return null;
+  }
+})();
+async function largeList(): Promise<string[]> {
+  if (largeFiles) return largeFiles;
+  if (largeFilesUrl) {
+    const text = await (await fetch(largeFilesUrl)).text();
+    largeFiles = text.split("\n").filter(Boolean);
+  } else {
+    largeFiles = bigTree(largeCount);
+  }
+  return largeFiles;
+}
 function bigTree(n: number): string[] {
   const out: string[] = [];
   const exts = ["ts", "rs", "md", "json", "cc", "h", "py"];
@@ -194,8 +212,8 @@ export const mock = {
   }),
   repoFiles: async (_p?: string, known?: string): Promise<FileList> => {
     if (largeCount) {
-      largeFiles ??= bigTree(largeCount);
-      return { stamp: `large-${largeCount}`, files: known === `large-${largeCount}` ? null : largeFiles };
+      const list = await largeList();
+      return { stamp: `large-${largeCount}`, files: known === `large-${largeCount}` ? null : list };
     }
     const files = [...new Set([...tracked, ...changes.filter((c) => c.kind !== "deleted").map((c) => c.path)])].sort();
     const stamp = files.join("|").length.toString(36) + files.length;
@@ -219,7 +237,7 @@ export const mock = {
   },
   repoFolders: async (_p: string, parent?: string): Promise<string[]> => {
     if (parent) return [];
-    if (largeCount) return [...new Set((largeFiles ??= bigTree(largeCount)).map((f) => f.split("/")[0]))].slice(0, 200);
+    if (largeCount) return [...new Set((await largeList()).map((f) => f.split("/")[0]))].slice(0, 200);
     return ["docs", "scripts", "src", "tests"];
   },
   repoUnshallow: async (): Promise<ScaleInfo> => {

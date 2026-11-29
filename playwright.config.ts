@@ -2,6 +2,7 @@ import { defineConfig } from "@playwright/test";
 
 // End-to-end tests run the real interface in Chromium with the built-in demo backend.
 // The "csp" project loads the production build under the app's Content Security Policy.
+// The "bench" project times the interface on a real repository's file list.
 export default defineConfig({
   testDir: "tests/e2e",
   timeout: 30_000,
@@ -15,8 +16,11 @@ export default defineConfig({
     launchOptions: process.env.PW_CHROMIUM_PATH ? { executablePath: process.env.PW_CHROMIUM_PATH } : {},
   },
   projects: [
-    { name: "app", testIgnore: /csp\.spec\.ts/ },
+    { name: "app", testIgnore: /(csp|bench)\.spec\.ts/ },
     { name: "csp", testMatch: /csp\.spec\.ts/, use: { baseURL: "http://127.0.0.1:4174" } },
+    // Interface timings on a real repository's file list, against the production build.
+    // Runs only when BENCH_FILES points to `git ls-files` output (Large repositories workflow).
+    { name: "bench", testMatch: /bench\.spec\.ts/, use: { baseURL: "http://127.0.0.1:4174" }, timeout: 180_000 },
   ],
   webServer: [
     {
