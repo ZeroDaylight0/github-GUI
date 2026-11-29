@@ -354,6 +354,42 @@ export interface WorkflowRun {
   url: string;
 }
 
+export interface FileList {
+  stamp: string;
+  files: string[] | null;
+}
+
+export interface CloneOptions {
+  /** Partial clone: "blob:none" (file contents on demand) or "tree:0". */
+  filter?: "blob:none" | "tree:0";
+  depth?: number;
+  sparse?: boolean;
+  singleBranch?: boolean;
+}
+
+export interface ScaleInfo {
+  trackedFiles: number;
+  partial: string | null;
+  shallow: boolean;
+  sparse: boolean;
+  sparseFolders: string[];
+  fsmonitor: boolean;
+  fsmonitorSupported: boolean;
+  untrackedCache: boolean;
+  manyFiles: boolean;
+  commitGraph: boolean;
+  maintenance: boolean;
+  large: boolean;
+}
+
+export type ScaleSettings = Pick<ScaleInfo, "fsmonitor" | "untrackedCache" | "manyFiles" | "commitGraph" | "maintenance">;
+
+export interface GitProgress {
+  dir: string;
+  text: string;
+  percent: number | null;
+}
+
 export interface RunJob {
   id: number;
   name: string;
@@ -406,9 +442,15 @@ const real = {
   repoInit: (path: string, defaultBranch = "main") =>
     invoke<RepoInfo>("repo_init", { path, defaultBranch }),
   repoStatus: (path: string) => invoke<Status>("repo_status", { path }),
-  repoClone: (url: string, parent: string) => invoke<RepoInfo>("repo_clone", { url, parent }),
-  repoFiles: (path: string) => invoke<string[]>("repo_files", { path }),
-  repoLog: (path: string, limit = 400) => invoke<Commit[]>("repo_log", { path, limit }),
+  repoClone: (url: string, parent: string, options?: CloneOptions) => invoke<RepoInfo>("repo_clone", { url, parent, options }),
+  /** Tracked files; `files` is null when `known` is still the current index stamp. */
+  repoFiles: (path: string, known?: string) => invoke<FileList>("repo_files", { path, known }),
+  repoLog: (path: string, limit = 400, skip = 0) => invoke<Commit[]>("repo_log", { path, limit, skip }),
+  scaleInfo: (path: string) => invoke<ScaleInfo>("scale_info", { path }),
+  scaleApply: (path: string, settings: ScaleSettings) => invoke<ScaleInfo>("scale_apply", { path, settings }),
+  sparseSet: (path: string, folders: string[]) => invoke<ScaleInfo>("sparse_set", { path, folders }),
+  repoFolders: (path: string, parent?: string) => invoke<string[]>("repo_folders", { path, parent }),
+  repoUnshallow: (path: string) => invoke<ScaleInfo>("repo_unshallow", { path }),
   repoBranches: (path: string) => invoke<Branch[]>("repo_branches", { path }),
   branchCheckout: (path: string, name: string) => invoke<void>("branch_checkout", { path, name }),
   branchCreate: (path: string, name: string, checkout: boolean, start?: string) =>

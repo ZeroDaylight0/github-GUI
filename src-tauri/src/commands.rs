@@ -41,10 +41,12 @@ pub async fn repo_clone(
     state: State<'_, Accounts>,
     url: String,
     parent: PathBuf,
+    options: Option<repo::CloneOptions>,
 ) -> Result<repo::RepoInfo> {
     crate::net::ensure_online()?;
     let envs = hosting::env_for_url(&state, &url);
-    blocking(move || repo::clone_with(&url, &parent, &envs)).await
+    let options = options.unwrap_or_default();
+    blocking(move || repo::clone_with(&url, &parent, &envs, &options)).await
 }
 
 #[tauri::command]
@@ -53,8 +55,8 @@ pub async fn repo_status(path: PathBuf) -> Result<status::Status> {
 }
 
 #[tauri::command]
-pub async fn repo_files(path: PathBuf) -> Result<Vec<String>> {
-    blocking(move || files::list(&path)).await
+pub async fn repo_files(path: PathBuf, known: Option<String>) -> Result<files::FileList> {
+    blocking(move || files::list(&path, known.as_deref())).await
 }
 
 #[tauri::command]
@@ -66,8 +68,12 @@ pub async fn repo_commit(
 }
 
 #[tauri::command]
-pub async fn repo_log(path: PathBuf, limit: Option<u32>) -> Result<Vec<history::Commit>> {
-    blocking(move || history::log(&path, limit.unwrap_or(400))).await
+pub async fn repo_log(
+    path: PathBuf,
+    limit: Option<u32>,
+    skip: Option<u32>,
+) -> Result<Vec<history::Commit>> {
+    blocking(move || history::log(&path, limit.unwrap_or(400), skip.unwrap_or(0))).await
 }
 
 #[tauri::command]
@@ -444,4 +450,40 @@ pub async fn git_console(
 ) -> Result<advanced::ConsoleResult> {
     let envs = hosting::git_env(&state, &path);
     blocking(move || advanced::console(&path, &line, &envs)).await
+}
+
+#[tauri::command]
+pub async fn scale_info(path: PathBuf) -> Result<crate::git::scale::ScaleInfo> {
+    blocking(move || crate::git::scale::info(&path)).await
+}
+
+#[tauri::command]
+pub async fn scale_apply(
+    path: PathBuf,
+    settings: crate::git::scale::ScaleSettings,
+) -> Result<crate::git::scale::ScaleInfo> {
+    blocking(move || crate::git::scale::apply(&path, &settings)).await
+}
+
+#[tauri::command]
+pub async fn sparse_set(
+    path: PathBuf,
+    folders: Vec<String>,
+) -> Result<crate::git::scale::ScaleInfo> {
+    blocking(move || crate::git::scale::sparse_set(&path, &folders)).await
+}
+
+#[tauri::command]
+pub async fn repo_folders(path: PathBuf, parent: Option<String>) -> Result<Vec<String>> {
+    blocking(move || crate::git::scale::folders(&path, parent.as_deref())).await
+}
+
+#[tauri::command]
+pub async fn repo_unshallow(
+    state: State<'_, Accounts>,
+    path: PathBuf,
+) -> Result<crate::git::scale::ScaleInfo> {
+    crate::net::ensure_online()?;
+    let envs = hosting::git_env(&state, &path);
+    blocking(move || crate::git::scale::unshallow(&path, &envs)).await
 }

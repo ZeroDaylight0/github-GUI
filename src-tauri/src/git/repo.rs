@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use super::runner::{run, run_env, run_raw};
+use super::runner::{run, run_raw};
 use crate::error::{Error, Result};
 
 #[derive(Debug, Clone, Serialize)]
@@ -99,11 +99,52 @@ pub fn clone_dir_name(url: &str) -> Option<String> {
 /// Clones `url` into a new folder inside `parent` and returns the new repository.
 #[cfg(test)]
 pub fn clone(url: &str, parent: &Path) -> Result<RepoInfo> {
-    clone_with(url, parent, &[])
+    clone_with(url, parent, &[], &CloneOptions::default())
+}
+
+/// Clone settings for large repositories.
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CloneOptions {
+    /// Partial clone: "blob:none" (blobless: file contents on demand) or "tree:0" (treeless).
+    pub filter: Option<String>,
+    /// Shallow clone with this many commits.
+    pub depth: Option<u32>,
+    /// Sparse checkout: only the top-level files at first; folders are added later.
+    pub sparse: bool,
+    /// Only the default branch.
+    pub single_branch: bool,
+}
+
+impl CloneOptions {
+    fn args(&self) -> Result<Vec<String>> {
+        let mut a = Vec::new();
+        if let Some(f) = self.filter.as_deref().filter(|f| !f.is_empty()) {
+            if !matches!(f, "blob:none" | "tree:0") {
+                return Err(Error::Other(format!("Unknown clone filter: {f}")));
+            }
+            a.push(format!("--filter={f}"));
+        }
+        if let Some(d) = self.depth.filter(|d| *d > 0) {
+            a.push(format!("--depth={d}"));
+        }
+        if self.sparse {
+            a.push("--sparse".into());
+        }
+        if self.single_branch {
+            a.push("--single-branch".into());
+        }
+        Ok(a)
+    }
 }
 
 /// Clone with extra environment (credentials for private repositories).
-pub fn clone_with(url: &str, parent: &Path, envs: &[(String, String)]) -> Result<RepoInfo> {
+pub fn clone_with(
+    url: &str,
+    parent: &Path,
+    envs: &[(String, String)],
+    options: &CloneOptions,
+) -> Result<RepoInfo> {
     let url = url.trim();
     if url.is_empty() || url.starts_with('-') {
         return Err(Error::Other(format!("Invalid repository URL: {url}")));
@@ -118,7 +159,21 @@ pub fn clone_with(url: &str, parent: &Path, envs: &[(String, String)]) -> Result
         )));
     }
     let dest_str = dest.to_string_lossy().to_string();
-    run_env(parent, &["clone", "--", url, &dest_str], envs)?;
+    let extra = options.args()?;
+    let mut args: Vec<&str> = vec!["clone", "--progress"];
+    args.extend(extra.iter().map(String::as_str));
+    args.extend(["--", url, &dest_str]);
+    let out = super::runner::run_with_progress(parent, &args, envs)?;
+    if !out.status.success() {
+        return Err(Error::Git(super::sync::explain(
+            String::from_utf8_lossy(&out.stderr).trim(),
+        )));
+    }
+    if options.filter.is_some() || options.depth.is_some() {
+        // Partial and shallow clones fetch missing objects later; a commit-graph keeps
+        // history views fast without them.
+        let _ = run(&dest, &["config", "fetch.writeCommitGraph", "true"]);
+    }
     inspect(&dest)
 }
 

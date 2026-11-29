@@ -66,9 +66,9 @@ Grafit aims to suit solo developers and large companies alike. Status: ✅ done,
 ## Stage 5. Scale and performance
 
 - ✅ Published memory and CPU benchmarks against GitHub Desktop and GitKraken, with a reproducible workflow
-- ⬜ Virtual scrolling for files, history and diffs (tens of thousands of rows)
-- ⬜ Streaming git output in Rust instead of reading it whole
-- ⬜ Partial clone, sparse checkout, FSMonitor and commit-graph for monorepos
+- 🔨 Virtual scrolling for files and history (tested with 300 000 files and 100 000 commits); very long diffs are capped and marked as cut
+- ✅ Streaming git output in Rust instead of reading it whole, with live progress for clone, fetch, pull and push
+- ✅ Partial clone, shallow clone, sparse checkout, FSMonitor, untracked cache, commit-graph and background maintenance for monorepos
 - ⬜ Tabs and workspaces: repository groups, pull a whole group at once
 
 ## Stage 6. Enterprise readiness (0.3)

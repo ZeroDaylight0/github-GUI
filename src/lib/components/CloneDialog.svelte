@@ -8,6 +8,7 @@
   import { pickFolder } from "$lib/folders";
   import { timeAgo } from "$lib/time";
   import Icon from "./Icon.svelte";
+  import CloneOptionsPicker, { emptyChoice, toOptions } from "./CloneOptionsPicker.svelte";
 
   let { onclose }: { onclose: () => void } = $props();
   const t = $derived(i18n.t.hub);
@@ -19,6 +20,7 @@
   let query = $state("");
   let url = $state("");
   let cloning = $state<string | null>(null);
+  let choice = $state(emptyChoice());
 
   const shown = $derived(
     repos.filter((r) => !query.trim() || r.fullName.toLowerCase().includes(query.trim().toLowerCase())),
@@ -44,7 +46,7 @@
     const parent = await pickFolder(i18n.t.welcome.pickCloneParent);
     if (!parent) return;
     cloning = cloneUrl;
-    const ok = await project.clone(cloneUrl, parent);
+    const ok = await project.clone(cloneUrl, parent, toOptions(choice));
     cloning = null;
     if (ok) onclose();
     else error = project.error;
@@ -98,6 +100,8 @@
       </label>
       <button class="btn" disabled={!url.trim() || cloning !== null}>{i18n.t.welcome.clone}</button>
     </form>
+    <CloneOptionsPicker bind:value={choice} disabled={cloning !== null} />
+    {#if cloning && project.progress}<p class="progress mono">{project.progress.text}</p>{/if}
 
     {#if error}<div class="error-box">{error}</div>{/if}
   </div>
@@ -190,5 +194,14 @@
 
   .grow {
     flex: 1;
+  }
+
+  .progress {
+    margin: 0;
+    font-size: 11.5px;
+    color: var(--text-faint);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 </style>
