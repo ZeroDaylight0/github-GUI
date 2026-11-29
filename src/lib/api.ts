@@ -489,7 +489,134 @@ export type AiEvent =
   | { type: "done"; stopped: boolean; inputTokens: number | null; outputTokens: number | null }
   | { type: "error"; message: string };
 
+export type SafetyOperation =
+  | { kind: "reset"; target: string; mode: ResetMode }
+  | { kind: "rebase"; onto: string }
+  | { kind: "merge"; source: string }
+  | { kind: "pull" }
+  | { kind: "checkout"; target: string }
+  | { kind: "forcePush" }
+  | { kind: "deleteBranch"; name: string };
+
+export interface CommitLine {
+  oid: string;
+  subject: string;
+}
+
+export interface SafetyPreview {
+  operation: SafetyOperation["kind"];
+  lost: CommitLine[];
+  incoming: CommitLine[];
+  rewritten: number;
+  changed: string[];
+  atRisk: string[];
+  conflicts: string[];
+  risky: boolean;
+}
+
+export interface RecoveryPoint {
+  id: string;
+  operation: string;
+  time: number;
+  branch: string | null;
+  head: string;
+  files: number;
+  saved: [string, string][];
+  branchOnly: boolean;
+}
+
+export interface DoctorFinding {
+  key: string;
+  check: string;
+  level: "error" | "warn" | "info";
+  subject: string;
+  commands: string[];
+}
+
+export interface DoctorReport {
+  findings: DoctorFinding[];
+  passed: string[];
+}
+
+export type BisectMark = "good" | "bad" | "skip";
+
+export interface BisectCommit {
+  oid: string;
+  short: string;
+  subject: string;
+  author: string;
+  time: number;
+  mark: BisectMark | null;
+  suspect: boolean;
+  current: boolean;
+}
+
+export interface BisectState {
+  active: boolean;
+  commits: BisectCommit[];
+  remaining: number;
+  steps: number;
+  culprits: BisectCommit[];
+  ready: boolean;
+}
+
+export interface ShellResult {
+  code: number;
+  output: string;
+}
+
+export interface BisectStep {
+  result: ShellResult;
+  mark: BisectMark | null;
+  state: BisectState;
+}
+
+export interface Workspace {
+  name: string;
+  branch: string;
+  path: string;
+  base: string;
+  commits: CommitLine[];
+  files: { path: string; status: string }[];
+  uncommitted: number;
+  present: boolean;
+}
+
+export interface BlobPair {
+  before: string | null;
+  after: string | null;
+  tooLarge: boolean;
+}
+
 const real = {
+  safetyPreview: (path: string, operation: SafetyOperation) => invoke<SafetyPreview>("safety_preview", { path, operation }),
+  /** Saves a recovery point for `operation`; null in a repository without commits. */
+  safetyGuard: (path: string, operation: SafetyOperation) => invoke<string | null>("safety_guard", { path, operation }),
+  safetyPoints: (path: string) => invoke<RecoveryPoint[]>("safety_points", { path }),
+  safetySave: (path: string) => invoke<string | null>("safety_save", { path }),
+  safetyRestore: (path: string, id: string) => invoke<string[]>("safety_restore", { path, id }),
+  safetyDelete: (path: string, id: string) => invoke<void>("safety_delete", { path, id }),
+  doctorRun: (path: string) => invoke<DoctorReport>("doctor_run", { path }),
+  doctorFix: (path: string, key: string) => invoke<void>("doctor_fix", { path, key }),
+  bisectState: (path: string) => invoke<BisectState>("bisect_state", { path }),
+  bisectStart: (path: string, bad: string, good: string) => invoke<BisectState>("bisect_start", { path, bad, good }),
+  bisectMark: (path: string, mark: BisectMark) => invoke<BisectState>("bisect_mark", { path, mark }),
+  bisectReset: (path: string) => invoke<void>("bisect_reset", { path }),
+  bisectTest: (path: string, command: string, runId: string) => invoke<BisectStep>("bisect_test", { path, command, runId }),
+  commandCancel: (runId: string) => invoke<void>("command_cancel", { runId }),
+  workspaceList: (path: string) => invoke<Workspace[]>("workspace_list", { path }),
+  workspaceCreate: (path: string, name: string, base: string) => invoke<Workspace>("workspace_create", { path, name, base }),
+  workspaceDiff: (path: string, branch: string, file: string) => invoke<Diff>("workspace_diff", { path, branch, file }),
+  workspaceTake: (path: string, branch: string, files: string[]) => invoke<void>("workspace_take", { path, branch, files }),
+  workspaceRemove: (path: string, branch: string, deleteBranch: boolean) =>
+    invoke<void>("workspace_remove", { path, branch, deleteBranch }),
+  workspaceTest: (path: string, branch: string, command: string, runId: string) =>
+    invoke<ShellResult>("workspace_test", { path, branch, command, runId }),
+  workspaceStart: (path: string, branch: string, command: string) => invoke<void>("workspace_start", { path, branch, command }),
+  /** Both versions of a file: a commit's change, or HEAD against the working tree. */
+  blobPair: (path: string, file: string, oldFile?: string, oid?: string) => invoke<BlobPair>("blob_pair", { path, file, oldFile, oid }),
+  diffIgnoringSpace: (path: string, file: string, oid?: string) => invoke<Diff>("diff_ignoring_space", { path, file, oid }),
+
   repoStashes: (path: string) => invoke<Stash[]>("repo_stashes", { path }),
   gitCommandLog: () => invoke<CommandEntry[]>("git_command_log"),
   repoCommit: (path: string, plans: CommitPlan[]) =>

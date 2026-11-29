@@ -59,6 +59,7 @@ import type {
 } from "./api";
 
 import { aiMock, toolMock } from "./mock-ai";
+import { stageMock } from "./mock-stage";
 
 export const DEMO_PATH = "C:\\Projects\\shop-api";
 
@@ -187,6 +188,7 @@ let behind = 2;
 export const mock = {
   ...aiMock,
   ...toolMock,
+  ...stageMock,
   gitInfo: async (): Promise<GitBinary | null> =>
     localStorage.getItem("grafit.demo.noGit") ? null : { path: "C:\\Program Files\\Git\\cmd\\git.exe", version: "2.47.1", source: "system" },
   mingitInstall: async (): Promise<GitBinary> => {

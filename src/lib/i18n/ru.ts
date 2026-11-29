@@ -1,4 +1,5 @@
 import { hubRu } from "./hub.ru";
+import { stageRu } from "./stage.ru";
 
 export const ru = {
   app: {
@@ -293,6 +294,7 @@ export const ru = {
     watching: "Слежение за папкой включено",
   },
   hub: hubRu,
+  stage: stageRu,
 } as const;
 
 type Widen<T> = { [K in keyof T]: T[K] extends string ? string : Widen<T[K]> };

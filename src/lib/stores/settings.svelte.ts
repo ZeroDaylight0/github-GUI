@@ -16,6 +16,7 @@ interface Persisted {
   closeToTray: boolean;
   showHints: boolean;
   confirmDangerous: boolean;
+  safeOps: boolean;
   defaultBranch: string;
   autoRefresh: boolean;
   showUnchanged: boolean;
@@ -59,6 +60,7 @@ class Settings {
   closeToTray = $state(true);
   showHints = $state(true);
   confirmDangerous = $state(true);
+  safeOps = $state(true);
   defaultBranch = $state("main");
   autoRefresh = $state(true);
   showUnchanged = $state(true);
@@ -93,6 +95,7 @@ class Settings {
     this.closeToTray = saved.closeToTray ?? true;
     this.showHints = saved.showHints ?? true;
     this.confirmDangerous = saved.confirmDangerous ?? true;
+    this.safeOps = saved.safeOps ?? true;
     this.defaultBranch = saved.defaultBranch ?? "main";
     this.autoRefresh = saved.autoRefresh ?? true;
     this.showUnchanged = saved.showUnchanged ?? true;
@@ -162,7 +165,7 @@ class Settings {
   /** Values from the administrator's policy file win over the user's and cannot be changed. */
   applyPolicy(policy: Record<string, unknown> | null) {
     if (!policy) return;
-    const allowed = ["offline", "proxy", "proxyAuth", "caFile", "checkUpdates", "defaultBranch", "fetchOnOpen", "autoFetchMinutes", "ticketUrl", "confirmDangerous"];
+    const allowed = ["offline", "proxy", "proxyAuth", "caFile", "checkUpdates", "defaultBranch", "fetchOnOpen", "autoFetchMinutes", "ticketUrl", "confirmDangerous", "safeOps"];
     const locked: string[] = [];
     for (const key of allowed) {
       if (key in policy) {
@@ -226,6 +229,7 @@ class Settings {
       closeToTray: this.closeToTray,
       showHints: this.showHints,
       confirmDangerous: this.confirmDangerous,
+      safeOps: this.safeOps,
       defaultBranch: this.defaultBranch,
       autoRefresh: this.autoRefresh,
       showUnchanged: this.showUnchanged,

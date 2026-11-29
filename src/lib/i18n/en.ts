@@ -1,5 +1,6 @@
 import type { Dictionary } from "./ru";
 import { hubEn } from "./hub.en";
+import { stageEn } from "./stage.en";
 
 export const en: Dictionary = {
   app: {
@@ -294,4 +295,5 @@ export const en: Dictionary = {
     watching: "Watching folder for changes",
   },
   hub: hubEn,
+  stage: stageEn,
 };
