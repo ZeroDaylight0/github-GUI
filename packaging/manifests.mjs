@@ -1,11 +1,12 @@
 #!/usr/bin/env node
-// Writes the winget and Chocolatey manifests for one release from its SHA256SUMS file.
+// Writes the winget, Chocolatey and AUR manifests for one release from its SHA256SUMS file.
 //
 //   node packaging/manifests.mjs v0.4.0 dist/grafit-v0.4.0-SHA256SUMS.txt [out-dir]
 //
-// Output: <out>/winget/<version>/*.yaml and <out>/chocolatey/{grafit.nuspec,tools/*.ps1}.
-// The release workflow runs it and attaches the result; submitting to winget-pkgs and the
-// Chocolatey community feed stays a manual step for the maintainer.
+// Output: <out>/winget/<version>/*.yaml, <out>/chocolatey/{grafit.nuspec,tools/*.ps1} and
+// <out>/aur/PKGBUILD.
+// The release workflow runs it and attaches the result; submitting to winget-pkgs, the
+// Chocolatey community feed and the AUR stays a manual step for the maintainer.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -186,3 +187,31 @@ if ($key.Count -eq 1) {
 }
 `,
 );
+
+// ---------- Arch User Repository (repackages the .deb) ----------
+const deb = pick("linux-amd64.deb");
+if (deb) {
+  write(
+    join(out, "aur", "PKGBUILD"),
+    `
+pkgname=grafit-bin
+pkgver=${version}
+pkgrel=1
+pkgdesc="${summary}"
+arch=('x86_64')
+url="${repo}"
+license=('MIT')
+depends=('git' 'webkit2gtk-4.1' 'gtk3' 'libappindicator-gtk3')
+provides=('grafit')
+conflicts=('grafit')
+options=('!strip' '!debug')
+source=("${deb.file}::${deb.url}")
+noextract=("${deb.file}")
+sha256sums=('${deb.sha.toLowerCase()}')
+
+package() {
+  bsdtar -xOf "${deb.file}" 'data.tar*' | bsdtar -xf - -C "$pkgdir"
+}
+`,
+  );
+}
