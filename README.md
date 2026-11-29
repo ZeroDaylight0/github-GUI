@@ -45,15 +45,15 @@ Your own Git, config, hooks and keys. Every command Grafit runs is shown in a li
 ## Performance at a glance
 
 <!-- bench:start -->
-Idle at the start screen, measured on 28 November 2026 on a GitHub-hosted runner (Windows Server 2022, AMD EPYC, 16 GB RAM). All three apps ran on the same machine, one after another, three runs each, median shown. [Workflow run and raw data](https://github.com/ZeroDaylight0/github-GUI/actions/runs/46131937883).
+Idle at the start screen, measured on 29 November 2026 on a GitHub-hosted runner (Windows Server 2022, AMD EPYC, 16 GB RAM). All three apps ran on the same machine, one after another, three runs each, median shown. [Workflow run and raw data](https://github.com/ZeroDaylight0/github-GUI/actions/runs/46254482326).
 
 | App | Private memory | RAM (working set) | CPU at idle | Processes | Window created after |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| **Grafit 0.3.0** | **102 MB** | **300 MB** | 0% | 7 | **0.26 s** |
-| GitHub Desktop 3.7.1 | 187 MB | 305 MB | 0% | 4 | 0.76 s |
-| GitKraken 12.7.0 | 1019 MB | 1304 MB | 2% | 9 | 1.30 s |
+| **Grafit 1.0.0** | **104 MB** | **306 MB** | 0% | 7 | **0.27 s** |
+| GitHub Desktop 3.7.1 | 197 MB | 310 MB | 0% | 4 | 0.76 s |
+| GitKraken 12.7.0 | 1014 MB | 1309 MB | 2% | 9 | 1.53 s |
 
-Private memory is what each app uses for itself: Grafit needs about half of GitHub Desktop and a tenth of GitKraken. The working set also counts shared system libraries, which is why it is higher for every app; for Grafit it includes the WebView2 runtime that Windows shares between apps. CPU is the average share of one core. The Windows portable executable is 8.4 MB.
+Private memory is what each app uses for itself: Grafit needs about half of GitHub Desktop and a tenth of GitKraken. The working set also counts shared system libraries, which is why it is higher for every app; for Grafit it includes the WebView2 runtime that Windows shares between apps. CPU is the average share of one core. The Windows portable executable is 9.2 MB.
 <!-- bench:end -->
 
 How it is measured: [`bench/measure.ps1`](bench/measure.ps1) starts each app fresh, waits 25 seconds, then samples it once a second for 30 seconds. Memory is summed over the whole process tree (WebView2 or Electron helpers included). CPU is the average share of one core over the sampling window. Each app runs three times and the median is reported. Anyone can repeat it with the [Benchmark workflow](.github/workflows/bench.yml).
