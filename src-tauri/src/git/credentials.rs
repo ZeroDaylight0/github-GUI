@@ -18,7 +18,7 @@
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
+use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::path::Path;
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
@@ -69,7 +69,12 @@ fn serve(mut stream: TcpStream) -> std::io::Result<()> {
     reader.read_line(&mut ticket)?;
     let attrs = read_attrs(&mut reader)?;
     let answer = answer(ticket.trim(), &attrs).unwrap_or_default();
-    stream.write_all(answer.as_bytes())
+    stream.write_all(answer.as_bytes())?;
+    // Close politely: end our side, then wait for the helper to end its side. Closing
+    // outright can reset the connection on Windows before the answer has been read.
+    stream.shutdown(Shutdown::Write)?;
+    let _ = std::io::copy(&mut reader, &mut std::io::sink());
+    Ok(())
 }
 
 /// Reads `key=value` lines up to a blank line or the end, as git's credential protocol does.
