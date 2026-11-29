@@ -77,7 +77,10 @@
     { id: "about", icon: "info" },
   ];
 
+  let extTools = $state(false);
+
   onMount(async () => {
+    api.toolSetupStatus().then((r) => (extTools = r.difftool && r.mergetool), () => {});
     git = await api.gitInfo();
     if (isTauri) version = await getVersion();
   });
@@ -414,6 +417,21 @@
           {:else}
             <p class="soon">{t.gitMissing}</p>
           {/if}
+          <Row label={h.extTools} hint={h.extToolsHint}>
+            <Switch
+              label={h.extTools}
+              checked={extTools}
+              onchange={async (v) => {
+                try {
+                  const r = await api.toolSetup(v);
+                  extTools = r.difftool && r.mergetool;
+                  toasts.ok(extTools ? h.extToolsOn : h.extToolsOff);
+                } catch (e) {
+                  toasts.error(h.opFailed, e);
+                }
+              }}
+            />
+          </Row>
         {:else if section === "accounts"}
           <p class="soon">{h.accountsIntro}</p>
           <div class="acc-wrap"><AccountList /></div>

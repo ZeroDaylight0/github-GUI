@@ -62,3 +62,35 @@ test("a group pulls all its repositories and reports failures", async ({ page })
   await page.getByRole("button", { name: "Open as tabs" }).click();
   await expect(page.getByRole("tablist", { name: "Open repositories" }).getByRole("tab")).toHaveText(["shop-api", "billing", "offline-tool"]);
 });
+
+test("as git's difftool: side by side and unified", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("grafit.settings.v1", JSON.stringify({ theme: "dark", locale: "en", mode: "advanced", notifySound: "off" }));
+    localStorage.setItem("grafit.demo.tool", "diff");
+  });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "server.ts ↔ server.ts" })).toBeVisible();
+  await expect(page.getByText("+3")).toBeVisible();
+  await expect(page.locator(".c.del", { hasText: "const port = 3000;" })).toBeVisible();
+  await expect(page.locator(".c.add", { hasText: "process.env.PORT" })).toBeVisible();
+  await page.getByRole("button", { name: "Unified" }).click();
+  await expect(page.locator(".c.add", { hasText: "+import { retry }" })).toBeVisible();
+  await page.getByRole("button", { name: "Done" }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __toolClosed?: boolean }).__toolClosed)).toBe(true);
+});
+
+test("as git's mergetool: choose a side and save", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("grafit.settings.v1", JSON.stringify({ theme: "dark", locale: "en", mode: "advanced", notifySound: "off" }));
+    localStorage.setItem("grafit.demo.tool", "merge");
+  });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Resolve server.ts" })).toBeVisible();
+  const save = page.getByRole("button", { name: "Save and mark resolved" });
+  await expect(save).toBeDisabled();
+  await page.getByRole("button", { name: "Use this" }).nth(1).click();
+  await save.click();
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __toolSaved?: string }).__toolSaved))
+    .toBe('import express from "express";\nconst port = Number(process.env.PORT);\napp.listen(port);\n');
+});

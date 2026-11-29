@@ -8,6 +8,7 @@ mod net;
 mod oauth;
 mod system;
 mod templates;
+mod tool;
 mod tray;
 mod watcher;
 
@@ -74,12 +75,23 @@ pub mod testing {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    tool::init_from_env();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .on_window_event(|window, event| {
+            // Started by `git difftool` or `git mergetool`: closing the window ends the run,
+            // and a merge closed without saving is reported to git as unresolved.
+            if tool::active() && matches!(event, tauri::WindowEvent::CloseRequested { .. }) {
+                tool::tool_close(tauri::Manager::app_handle(window).clone());
+            }
+        })
         .setup(|app| {
-            tray::create(app.handle())?;
-            watcher::init(app.handle());
+            // A diff or merge window is short-lived: no tray icon, no file watching.
+            if !tool::active() {
+                tray::create(app.handle())?;
+                watcher::init(app.handle());
+            }
             accounts::init(app.handle());
             let handle = app.handle().clone();
             git::cmdlog::set_sink(Box::new(move |entry| {
@@ -185,6 +197,13 @@ pub fn run() {
             system::ssh_keys,
             system::ssh_generate,
             net::net_configure,
+            tool::tool_request,
+            tool::tool_diff,
+            tool::tool_merge_files,
+            tool::tool_merge_save,
+            tool::tool_close,
+            tool::tool_setup,
+            tool::tool_setup_status,
             ai::ai_presets,
             ai::ai_key_status,
             ai::ai_key_set,

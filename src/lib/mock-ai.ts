@@ -1,5 +1,5 @@
 /** The AI part of the demo backend: providers, keys kept in memory and a streamed sample answer. */
-import type { AiChatRequest, AiEvent, AiModel, AiPreset } from "./api";
+import type { AiChatRequest, AiEvent, AiModel, AiPreset, Diff, MergeFiles, ToolRequest } from "./api";
 
 const presets: AiPreset[] = [
   { id: "openai", label: "OpenAI", wire: "openai", baseUrl: "https://api.openai.com/v1", customUrl: false, needsKey: true, keyUrl: "https://platform.openai.com/api-keys" },
@@ -90,4 +90,72 @@ export const aiMock = {
     }
   },
   aiCancel: async (id: string): Promise<void> => running.get(id)?.(),
+};
+
+/**
+ * The difftool and mergetool window in the demo: `localStorage["grafit.demo.tool"]` set to
+ * "diff" or "merge" shows it with sample files.
+ */
+const toolMode = (() => {
+  try {
+    return localStorage.getItem("grafit.demo.tool");
+  } catch {
+    return null;
+  }
+})();
+let toolSetup = { difftool: false, mergetool: false };
+
+export const toolMock = {
+  toolRequest: async (): Promise<ToolRequest | null> =>
+    toolMode === "diff"
+      ? { kind: "diff", local: "/tmp/git-blob-a1/server.ts", remote: "/home/dev/shop-api/src/server.ts" }
+      : toolMode === "merge"
+        ? { kind: "merge", base: "/tmp/server_BASE.ts", local: "/tmp/server_LOCAL.ts", remote: "/tmp/server_REMOTE.ts", merged: "/home/dev/shop-api/src/server.ts" }
+        : null,
+  toolDiff: async (): Promise<Diff> => ({
+    binary: false,
+    truncated: false,
+    text: [
+      "diff --git a/server.ts b/server.ts",
+      "--- a/server.ts",
+      "+++ b/server.ts",
+      "@@ -1,6 +1,7 @@",
+      ' import express from "express";',
+      '-import { logger } from "./log";',
+      '+import { logger } from "./lib/log";',
+      '+import { retry } from "./lib/retry";',
+      " ",
+      " const app = express();",
+      "-const port = 3000;",
+      "+const port = Number(process.env.PORT ?? 3000);",
+      " app.listen(port);",
+      "",
+    ].join("\n"),
+  }),
+  toolMergeFiles: async (): Promise<MergeFiles> => ({
+    name: "server.ts",
+    base: 'const port = 3000;\n',
+    local: "const port = 8080;\n",
+    remote: "const port = Number(process.env.PORT);\n",
+    merged: [
+      'import express from "express";',
+      "<<<<<<< HEAD",
+      "const port = 8080;",
+      "||||||| base",
+      "const port = 3000;",
+      "=======",
+      "const port = Number(process.env.PORT);",
+      ">>>>>>> feature/env-port",
+      "app.listen(port);",
+      "",
+    ].join("\n"),
+  }),
+  toolMergeSave: async (text: string): Promise<void> => {
+    (globalThis as { __toolSaved?: string }).__toolSaved = text;
+  },
+  toolClose: async (): Promise<void> => {
+    (globalThis as { __toolClosed?: boolean }).__toolClosed = true;
+  },
+  toolSetup: async (enable: boolean) => (toolSetup = { difftool: enable, mergetool: enable }),
+  toolSetupStatus: async () => toolSetup,
 };

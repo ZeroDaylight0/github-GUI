@@ -5,6 +5,8 @@ class Ui {
   /** Section to show when settings open; the screen reads it once. */
   settingsSection = $state<SettingsSection>("general");
   paletteOpen = $state(false);
+  /** Started by `git difftool` or `git mergetool`: a single comparison window. */
+  toolMode = $state(false);
   /** A section another part of the UI asked the project view to show. */
   requestedSection = $state<string | null>(null);
 

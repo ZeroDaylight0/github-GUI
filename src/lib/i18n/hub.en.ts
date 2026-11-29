@@ -598,4 +598,18 @@ export const hubEn: HubDictionary = {
   groupsEmpty: "No groups yet. Group repositories that belong together to update them in one click.",
   groupDone: "Done: {n} updated",
   groupDoneFailed: "{ok} updated, {failed} failed. Hover a repository to see why",
+
+  toolDiffTitle: "{a} ↔ {b}",
+  toolMergeTitle: "Resolve {file}",
+  toolLayout: "Layout",
+  toolSplit: "Side by side",
+  toolUnified: "Unified",
+  toolDone: "Done",
+  toolLeaveUnresolved: "Leave unresolved",
+  toolSame: "The files are identical.",
+  toolConflictN: "Conflict {n} of {total}",
+  extTools: "Diff and merge tool for the command line",
+  extToolsHint: "Makes `git difftool` and `git mergetool` open Grafit. Changes your global Git settings (diff.tool, merge.tool)",
+  extToolsOn: "Grafit is git's diff and merge tool",
+  extToolsOff: "Use Grafit as git's diff and merge tool",
 };

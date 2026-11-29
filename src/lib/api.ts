@@ -432,6 +432,18 @@ export interface NewPull {
   draft: boolean;
 }
 
+export type ToolRequest =
+  | { kind: "diff"; local: string; remote: string }
+  | { kind: "merge"; base: string | null; local: string; remote: string; merged: string };
+
+export interface MergeFiles {
+  merged: string;
+  local: string;
+  remote: string;
+  base: string | null;
+  name: string;
+}
+
 export interface AiPreset {
   id: string;
   label: string;
@@ -610,6 +622,15 @@ const real = {
   sshGenerate: (comment: string, passphrase?: string, securityKey = false) =>
     invoke<SshKey>("ssh_generate", { comment, passphrase, securityKey }),
   netConfigure: (config: NetConfig) => invoke<void>("net_configure", { config }),
+
+  /** Set when git started Grafit as its difftool or mergetool. */
+  toolRequest: () => invoke<ToolRequest | null>("tool_request"),
+  toolDiff: () => invoke<Diff>("tool_diff"),
+  toolMergeFiles: () => invoke<MergeFiles>("tool_merge_files"),
+  toolMergeSave: (text: string) => invoke<void>("tool_merge_save", { text }),
+  toolClose: () => invoke<void>("tool_close"),
+  toolSetup: (enable: boolean) => invoke<{ difftool: boolean; mergetool: boolean }>("tool_setup", { enable }),
+  toolSetupStatus: () => invoke<{ difftool: boolean; mergetool: boolean }>("tool_setup_status"),
 
   aiPresets: () => invoke<AiPreset[]>("ai_presets"),
   aiKeyStatus: (provider: string) => invoke<boolean>("ai_key_status", { provider }),

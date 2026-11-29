@@ -595,6 +595,20 @@ export const hubRu = {
   groupsEmpty: "Групп пока нет. Объедините связанные репозитории, чтобы обновлять их одним нажатием.",
   groupDone: "Готово: обновлено {n}",
   groupDoneFailed: "Обновлено {ok}, с ошибкой {failed}. Наведите на репозиторий, чтобы увидеть причину",
+
+  toolDiffTitle: "{a} ↔ {b}",
+  toolMergeTitle: "Разрешить {file}",
+  toolLayout: "Вид",
+  toolSplit: "Рядом",
+  toolUnified: "Одной колонкой",
+  toolDone: "Готово",
+  toolLeaveUnresolved: "Оставить неразрешённым",
+  toolSame: "Файлы одинаковые.",
+  toolConflictN: "Конфликт {n} из {total}",
+  extTools: "Инструмент сравнения и слияния для командной строки",
+  extToolsHint: "`git difftool` и `git mergetool` будут открывать Grafit. Меняет глобальные настройки Git (diff.tool, merge.tool)",
+  extToolsOn: "Grafit — инструмент сравнения и слияния для git",
+  extToolsOff: "Сделать Grafit инструментом сравнения и слияния для git",
 } as const;
 
 type Widen<T> = { [K in keyof T]: T[K] extends string ? string : Widen<T[K]> };

@@ -9,6 +9,15 @@
   import { ui } from "$lib/stores/ui.svelte";
   import { shortcuts } from "$lib/stores/shortcuts.svelte";
   import { onFolderDrop, pickFolder } from "$lib/folders";
+  import ToolView from "$lib/components/ToolView.svelte";
+  import { api, type ToolRequest } from "$lib/api";
+
+  // Started by `git difftool` or `git mergetool`: only that comparison is shown.
+  let tool = $state<ToolRequest | null | undefined>(undefined);
+  api.toolRequest().then(
+    (r) => ((tool = r), (ui.toolMode = !!r)),
+    () => (tool = null),
+  );
 
   let dragging = $state(false);
 
@@ -37,7 +46,11 @@
 </script>
 
 <div class="page">
-  {#if ui.settingsOpen}
+  {#if tool}
+    <div class="screen"><ToolView request={tool} /></div>
+  {:else if tool === undefined}
+    <div class="screen"></div>
+  {:else if ui.settingsOpen}
     <div class="screen">
       <Settings />
     </div>
