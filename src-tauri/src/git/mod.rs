@@ -1,5 +1,6 @@
 pub mod advanced;
 pub mod bisect;
+pub mod blobs;
 pub mod branches;
 pub mod cmdlog;
 pub mod commit;
