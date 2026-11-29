@@ -23,6 +23,8 @@ apps:
       - password-manager-service
     environment:
       GIT_EXEC_PATH: $SNAP/usr/lib/git-core
+      # The host's /etc/gitconfig is outside the confinement.
+      GIT_CONFIG_NOSYSTEM: '1'
       GIT_TEMPLATE_DIR: $SNAP/usr/share/git-core/templates
 parts:
   grafit:

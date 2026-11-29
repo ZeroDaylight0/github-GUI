@@ -228,7 +228,12 @@ runtime: org.gnome.Platform
 runtime-version: '48'
 sdk: org.gnome.Sdk
 command: grafit
+# Some libraries below install into lib64.
+build-options:
+  prepend-pkg-config-path: /app/lib64/pkgconfig
+  append-ld-library-path: /app/lib64
 finish-args:
+  - --env=LD_LIBRARY_PATH=/app/lib64
   - --share=ipc
   - --share=network
   - --socket=wayland
@@ -325,6 +330,8 @@ apps:
       - password-manager-service
     environment:
       GIT_EXEC_PATH: $SNAP/usr/lib/git-core
+      # The host's /etc/gitconfig is outside the confinement.
+      GIT_CONFIG_NOSYSTEM: '1'
       GIT_TEMPLATE_DIR: $SNAP/usr/share/git-core/templates
 parts:
   grafit:

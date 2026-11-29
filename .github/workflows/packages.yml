@@ -60,13 +60,17 @@ jobs:
           sudo apt-get install -y xvfb dbus-x11
           sudo snap install --dangerous "${{ steps.build.outputs.snap }}"
           snap run --shell grafit -c 'git --version'
-          xvfb-run -a dbus-run-session -- bash -c '
-            snap run grafit > app.log 2>&1 &
-            pid=$!
-            sleep 20
-            if kill -0 $pid; then echo "running after 20 s"; kill $pid; else cat app.log; exit 1; fi
+          # snap run needs a real user session; the runner's own processes are a system service.
+          sudo loginctl enable-linger "$USER"
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          xvfb-run -a bash -c '
+            systemd-run --user --wait --collect --pipe --setenv=DISPLAY="$DISPLAY" --setenv=XAUTHORITY="$XAUTHORITY" timeout 20 snap run grafit > app.log 2>&1
+            code=$?
+            cat app.log
+            # timeout ends a program that is still running with 124.
+            if [ $code -eq 124 ]; then echo "running after 20 s"; else echo "exited with $code"; exit 1; fi
           '
-          cat app.log
       - uses: actions/upload-artifact@v4
         with:
           name: snap
