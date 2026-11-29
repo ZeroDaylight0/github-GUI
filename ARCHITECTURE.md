@@ -71,11 +71,11 @@ Each Windows release has a per-machine MSI next to the per-user setup program:
 
 ```powershell
 # MSI: installs for all users under Program Files; suits Intune, SCCM and Group Policy
-msiexec /i grafit-v0.4.0-windows-x64.msi /qn /norestart
-msiexec /x grafit-v0.4.0-windows-x64.msi /qn          # remove
+msiexec /i grafit-v1.0.0-windows-x64.msi /qn /norestart
+msiexec /x grafit-v1.0.0-windows-x64.msi /qn          # remove
 
 # Setup program: installs for the current user only, no administrator rights
-grafit-v0.4.0-windows-x64-setup.exe /S
+grafit-v1.0.0-windows-x64-setup.exe /S
 ```
 
 The MSI keeps one upgrade code across versions, so installing a newer MSI replaces the old one. Pair it with the policy file above to ship settings, and set `"checkUpdates": false` when updates are rolled out centrally.
