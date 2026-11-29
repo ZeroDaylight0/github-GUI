@@ -9,6 +9,7 @@ pub mod ops;
 pub mod remote;
 pub mod repo;
 pub mod runner;
+pub mod safety;
 pub mod scale;
 pub mod stash;
 pub mod status;

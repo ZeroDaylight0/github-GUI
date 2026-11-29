@@ -100,6 +100,7 @@ pub fn log(repo: &Path, limit: u32, skip: u32) -> Result<Vec<Commit>> {
         repo,
         &[
             "log",
+            "--exclude=refs/grafit/*",
             "--all",
             "--topo-order",
             &n,
