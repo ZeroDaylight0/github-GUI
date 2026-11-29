@@ -95,11 +95,12 @@ Get the latest version from [Releases](https://github.com/ZeroDaylight0/github-G
 
 | System | Installer | Without installation |
 | --- | --- | --- |
-| Windows 10/11, 64-bit | [`grafit-v0.3.0-windows-x64-setup.exe`](https://github.com/ZeroDaylight0/github-GUI/releases/download/v0.3.0/grafit-v0.3.0-windows-x64-setup.exe) | [`grafit-v0.3.0-windows-x64-portable.exe`](https://github.com/ZeroDaylight0/github-GUI/releases/download/v0.3.0/grafit-v0.3.0-windows-x64-portable.exe) |
-| Windows 10/11, 32-bit (x86) | [`grafit-v0.3.0-windows-x86-setup.exe`](https://github.com/ZeroDaylight0/github-GUI/releases/download/v0.3.0/grafit-v0.3.0-windows-x86-setup.exe) | [`grafit-v0.3.0-windows-x86-portable.exe`](https://github.com/ZeroDaylight0/github-GUI/releases/download/v0.3.0/grafit-v0.3.0-windows-x86-portable.exe) |
-| macOS 11+, Intel and Apple Silicon | [`grafit-v0.3.0-macos-universal.dmg`](https://github.com/ZeroDaylight0/github-GUI/releases/download/v0.3.0/grafit-v0.3.0-macos-universal.dmg) | — |
-| Linux, any distribution | — | [`grafit-v0.3.0-linux-x86_64.AppImage`](https://github.com/ZeroDaylight0/github-GUI/releases/download/v0.3.0/grafit-v0.3.0-linux-x86_64.AppImage) |
-| Debian, Ubuntu, Mint | [`grafit-v0.3.0-linux-amd64.deb`](https://github.com/ZeroDaylight0/github-GUI/releases/download/v0.3.0/grafit-v0.3.0-linux-amd64.deb) | — |
+| Windows 10/11, 64-bit | [`grafit-v0.4.0-windows-x64-setup.exe`](https://github.com/ZeroDaylight0/github-GUI/releases/download/v0.4.0/grafit-v0.4.0-windows-x64-setup.exe) | [`grafit-v0.4.0-windows-x64-portable.exe`](https://github.com/ZeroDaylight0/github-GUI/releases/download/v0.4.0/grafit-v0.4.0-windows-x64-portable.exe) |
+| Windows 10/11, 32-bit (x86) | [`grafit-v0.4.0-windows-x86-setup.exe`](https://github.com/ZeroDaylight0/github-GUI/releases/download/v0.4.0/grafit-v0.4.0-windows-x86-setup.exe) | [`grafit-v0.4.0-windows-x86-portable.exe`](https://github.com/ZeroDaylight0/github-GUI/releases/download/v0.4.0/grafit-v0.4.0-windows-x86-portable.exe) |
+| macOS 11+, Intel and Apple Silicon | [`grafit-v0.4.0-macos-universal.dmg`](https://github.com/ZeroDaylight0/github-GUI/releases/download/v0.4.0/grafit-v0.4.0-macos-universal.dmg) | — |
+| Linux, any distribution | — | [`grafit-v0.4.0-linux-x86_64.AppImage`](https://github.com/ZeroDaylight0/github-GUI/releases/download/v0.4.0/grafit-v0.4.0-linux-x86_64.AppImage) |
+| Debian, Ubuntu, Mint | [`grafit-v0.4.0-linux-amd64.deb`](https://github.com/ZeroDaylight0/github-GUI/releases/download/v0.4.0/grafit-v0.4.0-linux-amd64.deb) | — |
+| Fedora, RHEL, openSUSE | [`grafit-v0.4.0-linux-x86_64.rpm`](https://github.com/ZeroDaylight0/github-GUI/releases/download/v0.4.0/grafit-v0.4.0-linux-x86_64.rpm) | — |
 
 With [Scoop](https://scoop.sh) on Windows:
 
@@ -118,7 +119,7 @@ Companies can roll out the per-machine MSI silently (`msiexec /i grafit-…-wind
 
 The portable `.exe` runs without installation. Grafit uses the system Git; on Windows without Git, the start screen installs a portable copy just for Grafit, and elsewhere get it from [git-scm.com](https://git-scm.com/downloads).
 
-Builds are not code-signed yet ([plan](docs/SIGNING.md)). On Windows, if SmartScreen appears, click **More info → Run anyway**; on macOS, right-click the app and choose **Open** the first time. Every release has [SHA-256 checksums](https://github.com/ZeroDaylight0/github-GUI/releases/download/v0.3.0/grafit-v0.3.0-SHA256SUMS.txt) and a software bill of materials.
+Builds are not code-signed yet ([plan](docs/SIGNING.md)). On Windows, if SmartScreen appears, click **More info → Run anyway**; on macOS, right-click the app and choose **Open** the first time. Every release has [SHA-256 checksums](https://github.com/ZeroDaylight0/github-GUI/releases/download/v0.4.0/grafit-v0.4.0-SHA256SUMS.txt) and a software bill of materials.
 
 ## Live demo
 

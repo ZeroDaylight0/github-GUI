@@ -1,6 +1,6 @@
 name: Release
 
-# Builds Windows (x64 and x86), macOS (universal) and Linux (AppImage and .deb) packages for a version tag
+# Builds Windows (x64 and x86), macOS (universal) and Linux (AppImage, .deb and .rpm) packages for a version tag
 # and attaches them to the GitHub release with SHA-256 checksums.
 on:
   push:
@@ -90,7 +90,7 @@ jobs:
           workspaces: src-tauri
       - run: npm ci
       - name: Build
-        run: npx tauri build --bundles appimage,deb
+        run: npx tauri build --bundles appimage,deb,rpm
       - name: Software bill of materials (CycloneDX)
         run: |
           mkdir -p out
@@ -104,6 +104,7 @@ jobs:
           b=src-tauri/target/release/bundle
           cp "$(ls $b/appimage/*.AppImage | head -n1)" "out/grafit-$TAG-linux-x86_64.AppImage"
           cp "$(ls $b/deb/*.deb | head -n1)" "out/grafit-$TAG-linux-amd64.deb"
+          cp "$(ls $b/rpm/*.rpm | head -n1)" "out/grafit-$TAG-linux-x86_64.rpm"
           ls -l out
       - uses: actions/upload-artifact@v4
         with:
