@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import { mock } from "./mock";
 
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -207,6 +207,7 @@ export interface PullDetail {
 
 export interface NetConfig {
   proxy?: string;
+  proxyAuth?: string;
   caFile?: string;
   offline: boolean;
 }
@@ -354,6 +355,48 @@ export interface WorkflowRun {
   url: string;
 }
 
+export interface FileList {
+  stamp: string;
+  files: string[] | null;
+}
+
+export interface CloneOptions {
+  /** Partial clone: "blob:none" (file contents on demand) or "tree:0". */
+  filter?: "blob:none" | "tree:0";
+  depth?: number;
+  sparse?: boolean;
+  singleBranch?: boolean;
+}
+
+export interface JenkinsConfig {
+  url: string;
+  user: string;
+  hasToken: boolean;
+}
+
+export interface ScaleInfo {
+  trackedFiles: number;
+  partial: string | null;
+  shallow: boolean;
+  sparse: boolean;
+  sparseFolders: string[];
+  fsmonitor: boolean;
+  fsmonitorSupported: boolean;
+  untrackedCache: boolean;
+  manyFiles: boolean;
+  commitGraph: boolean;
+  maintenance: boolean;
+  large: boolean;
+}
+
+export type ScaleSettings = Pick<ScaleInfo, "fsmonitor" | "untrackedCache" | "manyFiles" | "commitGraph" | "maintenance">;
+
+export interface GitProgress {
+  dir: string;
+  text: string;
+  percent: number | null;
+}
+
 export interface RunJob {
   id: number;
   name: string;
@@ -396,19 +439,81 @@ export interface NewPull {
   draft: boolean;
 }
 
+export type ToolRequest =
+  | { kind: "diff"; local: string; remote: string }
+  | { kind: "merge"; base: string | null; local: string; remote: string; merged: string };
+
+export interface MergeFiles {
+  merged: string;
+  local: string;
+  remote: string;
+  base: string | null;
+  name: string;
+}
+
+export interface AiPreset {
+  id: string;
+  label: string;
+  wire: "openai" | "anthropic";
+  /** Empty for a server the user names. */
+  baseUrl: string;
+  /** The address can be changed (local and self-hosted servers). */
+  customUrl: boolean;
+  needsKey: boolean;
+  keyUrl: string | null;
+}
+
+export interface AiModel {
+  id: string;
+  name: string;
+  context: number | null;
+}
+
+export interface AiMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface AiChatRequest {
+  provider: string;
+  baseUrl?: string;
+  model: string;
+  system?: string;
+  messages: AiMessage[];
+  maxTokens?: number;
+}
+
+export type AiEvent =
+  | { type: "text"; text: string }
+  | { type: "reasoning"; text: string }
+  | { type: "done"; stopped: boolean; inputTokens: number | null; outputTokens: number | null }
+  | { type: "error"; message: string };
+
 const real = {
   repoStashes: (path: string) => invoke<Stash[]>("repo_stashes", { path }),
   gitCommandLog: () => invoke<CommandEntry[]>("git_command_log"),
   repoCommit: (path: string, plans: CommitPlan[]) =>
     invoke<CommitResult[]>("repo_commit", { path, plans }),
   gitInfo: () => invoke<GitBinary | null>("git_info"),
+  /** Windows: downloads MinGit, checks its published SHA-256 and keeps it for Grafit. */
+  mingitInstall: () => invoke<GitBinary>("mingit_install"),
   repoOpen: (path: string) => invoke<RepoInfo>("repo_open", { path }),
   repoInit: (path: string, defaultBranch = "main") =>
     invoke<RepoInfo>("repo_init", { path, defaultBranch }),
   repoStatus: (path: string) => invoke<Status>("repo_status", { path }),
-  repoClone: (url: string, parent: string) => invoke<RepoInfo>("repo_clone", { url, parent }),
-  repoFiles: (path: string) => invoke<string[]>("repo_files", { path }),
-  repoLog: (path: string, limit = 400) => invoke<Commit[]>("repo_log", { path, limit }),
+  repoClone: (url: string, parent: string, options?: CloneOptions) => invoke<RepoInfo>("repo_clone", { url, parent, options }),
+  /** Tracked files; `files` is null when `known` is still the current index stamp. */
+  repoFiles: (path: string, known?: string) => invoke<FileList>("repo_files", { path, known }),
+  repoLog: (path: string, limit = 400, skip = 0) => invoke<Commit[]>("repo_log", { path, limit, skip }),
+  scaleInfo: (path: string) => invoke<ScaleInfo>("scale_info", { path }),
+  scaleApply: (path: string, settings: ScaleSettings) => invoke<ScaleInfo>("scale_apply", { path, settings }),
+  sparseSet: (path: string, folders: string[]) => invoke<ScaleInfo>("sparse_set", { path, folders }),
+  repoFolders: (path: string, parent?: string) => invoke<string[]>("repo_folders", { path, parent }),
+  repoUnshallow: (path: string) => invoke<ScaleInfo>("repo_unshallow", { path }),
+  jenkinsConfig: (path: string) => invoke<JenkinsConfig | null>("jenkins_config", { path }),
+  /** An empty url removes the setup; a missing token keeps the saved one. */
+  jenkinsConfigure: (path: string, url: string, user: string, token?: string) =>
+    invoke<JenkinsConfig | null>("jenkins_configure", { path, url, user, token }),
   repoBranches: (path: string) => invoke<Branch[]>("repo_branches", { path }),
   branchCheckout: (path: string, name: string) => invoke<void>("branch_checkout", { path, name }),
   branchCreate: (path: string, name: string, checkout: boolean, start?: string) =>
@@ -530,6 +635,28 @@ const real = {
   sshGenerate: (comment: string, passphrase?: string, securityKey = false) =>
     invoke<SshKey>("ssh_generate", { comment, passphrase, securityKey }),
   netConfigure: (config: NetConfig) => invoke<void>("net_configure", { config }),
+
+  /** Set when git started Grafit as its difftool or mergetool. */
+  toolRequest: () => invoke<ToolRequest | null>("tool_request"),
+  toolDiff: () => invoke<Diff>("tool_diff"),
+  toolMergeFiles: () => invoke<MergeFiles>("tool_merge_files"),
+  toolMergeSave: (text: string) => invoke<void>("tool_merge_save", { text }),
+  toolClose: () => invoke<void>("tool_close"),
+  toolSetup: (enable: boolean) => invoke<{ difftool: boolean; mergetool: boolean }>("tool_setup", { enable }),
+  toolSetupStatus: () => invoke<{ difftool: boolean; mergetool: boolean }>("tool_setup_status"),
+
+  aiPresets: () => invoke<AiPreset[]>("ai_presets"),
+  aiKeyStatus: (provider: string) => invoke<boolean>("ai_key_status", { provider }),
+  /** Saves the key in the OS keychain; an empty key removes it. */
+  aiKeySet: (provider: string, key: string | null) => invoke<void>("ai_key_set", { provider, key }),
+  aiModels: (provider: string, baseUrl?: string) => invoke<AiModel[]>("ai_models", { provider, baseUrl }),
+  /** Streams an answer; resolves once it is complete, failed or stopped. */
+  aiChat: (id: string, request: AiChatRequest, onEvent: (e: AiEvent) => void) => {
+    const channel = new Channel<AiEvent>();
+    channel.onmessage = onEvent;
+    return invoke<void>("ai_chat", { id, request, onEvent: channel });
+  },
+  aiCancel: (id: string) => invoke<void>("ai_cancel", { id }),
 };
 
 export type Api = typeof real;

@@ -15,6 +15,8 @@ export interface QueuedCommit {
 class CommitDraft {
   mode = $state<CommitMode>("single");
   queue = $state<QueuedCommit[]>([]);
+  /** A message offered from elsewhere (the assistant); the commit panel picks it up. */
+  suggestion = $state<{ message: string; description: string; n: number } | null>(null);
   #nextId = 1;
   #repo: string | null = null;
 
@@ -31,6 +33,12 @@ class CommitDraft {
     this.#repo = path;
     this.queue = [];
     this.mode = settings.commitMode;
+  }
+
+  /** Fills the commit form with a full message: first line, blank line, body. */
+  suggest(text: string) {
+    const [first = "", ...rest] = text.trim().split("\n");
+    this.suggestion = { message: first.trim(), description: rest.join("\n").trim(), n: (this.suggestion?.n ?? 0) + 1 };
   }
 
   setMode(mode: CommitMode) {

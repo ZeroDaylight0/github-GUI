@@ -7,7 +7,9 @@
   import { toasts } from "$lib/stores/toasts.svelte";
   import { openExternal } from "$lib/folders";
   import type { ResetMode } from "$lib/api";
+  import { untrack } from "svelte";
   import Icon from "./Icon.svelte";
+  import VirtualRows from "./VirtualRows.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import RebaseDialog from "./RebaseDialog.svelte";
   import type { ReflogEntry } from "$lib/api";
@@ -132,7 +134,14 @@
   let error = $state<string | null>(null);
 
   const rows = $derived(layoutGraph(commits));
-  const graphWidth = $derived(Math.min(8, Math.max(1, ...rows.map((r) => r.width))) * LANE + 12);
+  // A reduce, not Math.max(...rows): spreading 100 000 arguments overflows the stack.
+  const graphWidth = $derived(Math.min(8, rows.reduce((m, r) => Math.max(m, r.width), 1)) * LANE + 12);
+
+  /** History loads in pages as the list scrolls, so a million commits open instantly. */
+  const PAGE = 1000;
+  let wanted = PAGE;
+  let exhausted = $state(false);
+  let loadingMore = false;
 
   // Reload history whenever the repository or its status changes (new commits, branch switch).
   $effect(() => {
@@ -140,14 +149,34 @@
     void project.status;
     void project.revision;
     if (!path) return;
-    api.repoLog(path).then(
+    const n = untrack(() => Math.max(PAGE, Math.ceil(commits.length / PAGE) * PAGE));
+    wanted = n;
+    api.repoLog(path, n, 0).then(
       (list) => {
         commits = list;
+        exhausted = list.length < n;
         if (selected && !list.some((c) => c.oid === selected!.oid)) selected = null;
       },
       (e) => (error = String(e)),
     );
   });
+
+  function loadMore() {
+    const path = project.repo?.path;
+    if (!path || exhausted || loadingMore || commits.length < wanted) return;
+    loadingMore = true;
+    const skip = commits.length;
+    api
+      .repoLog(path, PAGE, skip)
+      .then((list) => {
+        if (project.repo?.path !== path || commits.length !== skip) return;
+        commits = [...commits, ...list];
+        wanted = commits.length;
+        exhausted = list.length < PAGE;
+      })
+      .catch(() => (exhausted = true))
+      .finally(() => (loadingMore = false));
+  }
 
   async function pick(c: Commit) {
     selected = c;
@@ -263,7 +292,8 @@
     {:else if commits.length === 0}
       <div class="empty">{t.noCommits}</div>
     {:else}
-      {#each rows as row (row.commit.oid)}
+      <VirtualRows class="commits" items={rows} key={(row) => row.commit.oid} estimate={ROW} onnearend={loadMore} label={t.history}>
+        {#snippet row(row)}
         <button class="commit" class:active={selected?.oid === row.commit.oid} onclick={() => pick(row.commit)} oncontextmenu={(e) => openMenu(e, row.commit)}>
           <svg width={graphWidth} height={ROW} aria-hidden="true">
             {#each row.segments as s, i (i)}
@@ -300,7 +330,8 @@
           <span class="mono when">{ago(row.commit.time)}</span>
           <span class="mono oid">{row.commit.oid.slice(0, 7)}</span>
         </button>
-      {/each}
+        {/snippet}
+      </VirtualRows>
     {/if}
   </section>
 
@@ -456,6 +487,13 @@
 
   .list {
     flex: 1 1 50%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .list > :global(.vr) {
+    flex: 1;
     padding: 6px 0;
   }
 

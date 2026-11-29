@@ -15,6 +15,7 @@
   import { buildTree, flatten, type Row, type TreeFolder } from "$lib/git/tree";
   import { looksSecret, needsLfs } from "$lib/git/checks";
   import Icon from "./Icon.svelte";
+  import VirtualRows from "./VirtualRows.svelte";
   import { shortcuts } from "$lib/stores/shortcuts.svelte";
 
   type Filter = "pending" | "changed" | "added" | "deleted" | "conflicts" | "all";
@@ -50,6 +51,8 @@
   let opened = $state(new Set<string>());
   let closed = $state(new Set<string>());
 
+  // One collator instead of localeCompare: sorting 300 000 names drops from tens of seconds to well under one.
+  const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
   const isNew = (k: ChangeKind) => k === "added" || k === "untracked";
   const isChange = (f: FileChange) => f.kind !== "unchanged";
   /** A file can be ticked when it has changes and is not already in a queued commit. */
@@ -104,7 +107,7 @@
     const walk = (folder: TreeFolder) => {
       for (const c of folder.children) {
         if (c.type !== "folder") continue;
-        const hasChanges = c.files.some(isChange);
+        const hasChanges = c.changes.length > 0;
         if (closed.has(c.path) || (!opened.has(c.path) && !hasChanges)) out.add(c.path);
         walk(c);
       }
@@ -123,10 +126,10 @@
     if (tree) return flatten(tree, collapsed);
     const list = [...visible];
     const name = (p: string) => p.slice(p.lastIndexOf("/") + 1);
-    if (sort === "name") list.sort((a, b) => name(a.path).localeCompare(name(b.path)));
+    if (sort === "name") list.sort((a, b) => collator.compare(name(a.path), name(b.path)));
     else if (sort === "status") list.sort((a, b) => kindOrder[a.kind] - kindOrder[b.kind]);
     else if (sort === "size") list.sort((a, b) => (b.size ?? 0) - (a.size ?? 0));
-    else list.sort((a, b) => a.path.localeCompare(b.path));
+    else list.sort((a, b) => collator.compare(a.path, b.path));
     return list.map((change) => ({ node: { type: "file", name: change.path, path: change.path, change }, depth: 0 }));
   });
 
@@ -240,11 +243,13 @@
     </div>
 
     <div class="rows">
-      {#each rows as row (row.node.path + row.node.type)}
+      <VirtualRows items={rows} key={(row) => row.node.path + row.node.type} label={t.title}>
+        {#snippet empty()}<div class="empty small">{t.nothingFound}</div>{/snippet}
+        {#snippet row(row)}
         {#if row.node.type === "folder"}
           {@const folder = row.node}
-          {@const pending = folder.files.filter(pickable).length}
-          {@const n = folder.files.filter((f) => selected.has(f.path)).length}
+          {@const pending = folder.changes.filter(pickable).length}
+          {@const n = folder.changes.filter((f) => selected.has(f.path)).length}
           <div class="row" class:dim={pending === 0} style:padding-left="{12 + row.depth * 22}px">
             {#if pending === 0}
               <span class="no-check"></span>
@@ -253,7 +258,7 @@
                 type="checkbox"
                 checked={n === pending}
                 indeterminate={n > 0 && n < pending}
-                onchange={() => toggleFolder(folder.files)}
+                onchange={() => toggleFolder(folder.changes)}
                 aria-label={folder.name}
               />
             {/if}
@@ -263,7 +268,7 @@
               <span class="name strong">{folder.name}</span>
             </button>
             <span class="mono meta">
-              {#if pending > 0}<span class="pending">{pending}</span>&nbsp;/&nbsp;{/if}{plural(t.files, folder.files.length, i18n.locale)}
+              {#if pending > 0}<span class="pending">{pending}</span>&nbsp;/&nbsp;{/if}{plural(t.files, folder.count, i18n.locale)}
             </span>
             <span></span>
           </div>
@@ -326,9 +331,8 @@
             <span class="mono st st-{change.kind}">{statusLetter[change.kind]}</span>
           </div>
         {/if}
-      {:else}
-        <div class="empty small">{t.nothingFound}</div>
-      {/each}
+        {/snippet}
+      </VirtualRows>
     </div>
   {/if}
 </section>
@@ -489,7 +493,13 @@
 
   .rows {
     flex: 1;
-    overflow: auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .rows > :global(.vr) {
+    flex: 1;
     padding: 2px 6px 10px;
   }
 

@@ -18,13 +18,14 @@
   import ColorChoice from "./settings/ColorChoice.svelte";
   import HotkeyList from "./settings/HotkeyList.svelte";
   import AccountList from "./AccountList.svelte";
+  import AiSettings from "./ai/AiSettings.svelte";
   import { ui as uiStore, type SettingsSection } from "$lib/stores/ui.svelte";
   import { playSound, setCustomSound, customSound, toasts } from "$lib/stores/toasts.svelte";
   import { openExternal } from "$lib/folders";
   import { applyNetwork, checkForUpdate, exportDiagnostics } from "$lib/system";
 
   let netError = $state<string | null>(null);
-  async function setNet(key: "proxy" | "caFile" | "offline", value: string | boolean) {
+  async function setNet(key: "proxy" | "proxyAuth" | "caFile" | "offline", value: string | boolean) {
     settings.update(key, value as never);
     netError = await applyNetwork();
   }
@@ -39,7 +40,7 @@
     section = uiStore.settingsSection;
   });
   const h = $derived(i18n.t.hub);
-  const title = (id: Section) => (id === "accounts" ? h.accounts : id === "sync" ? h.syncNetwork : t[id]);
+  const title = (id: Section) => (id === "accounts" ? h.accounts : id === "sync" ? h.syncNetwork : id === "ai" ? h.aiTitle : t[id]);
   let soundInput: HTMLInputElement | undefined = $state();
   let hasCustom = $state(customSound() !== null);
 
@@ -71,11 +72,15 @@
     { id: "hotkeys", icon: "keyboard" },
     { id: "gitCommits", icon: "branch" },
     { id: "sync", icon: "sync" },
+    { id: "ai", icon: "sparkle" },
     { id: "notifications", icon: "bell" },
     { id: "about", icon: "info" },
   ];
 
+  let extTools = $state(false);
+
   onMount(async () => {
+    api.toolSetupStatus().then((r) => (extTools = r.difftool && r.mergetool), () => {});
     git = await api.gitInfo();
     if (isTauri) version = await getVersion();
   });
@@ -412,6 +417,21 @@
           {:else}
             <p class="soon">{t.gitMissing}</p>
           {/if}
+          <Row label={h.extTools} hint={h.extToolsHint}>
+            <Switch
+              label={h.extTools}
+              checked={extTools}
+              onchange={async (v) => {
+                try {
+                  const r = await api.toolSetup(v);
+                  extTools = r.difftool && r.mergetool;
+                  toasts.ok(extTools ? h.extToolsOn : h.extToolsOff);
+                } catch (e) {
+                  toasts.error(h.opFailed, e);
+                }
+              }}
+            />
+          </Row>
         {:else if section === "accounts"}
           <p class="soon">{h.accountsIntro}</p>
           <div class="acc-wrap"><AccountList /></div>
@@ -460,10 +480,20 @@
           <Row label={h.proxy} hint={lockedNote("proxy") ?? h.proxyHint}>
             <input class="text mono" value={settings.proxy} placeholder="http://proxy.company.com:3128" aria-label={h.proxy} disabled={settings.locked.includes("proxy")} onchange={(e) => setNet("proxy", (e.currentTarget as HTMLInputElement).value.trim())} />
           </Row>
+          <Row label={h.proxyAuth} hint={lockedNote("proxyAuth") ?? h.proxyAuthHint}>
+            <select class="text" value={settings.proxyAuth} aria-label={h.proxyAuth} disabled={settings.locked.includes("proxyAuth") || !settings.proxy} onchange={(e) => setNet("proxyAuth", (e.currentTarget as HTMLSelectElement).value)}>
+              <option value="">{h.proxyAuthAuto}</option>
+              <option value="basic">{h.proxyAuthBasic}</option>
+              <option value="ntlm">NTLM</option>
+              <option value="negotiate">Kerberos (Negotiate)</option>
+            </select>
+          </Row>
           <Row label={h.caFile} hint={lockedNote("caFile") ?? h.caFileHint}>
             <input class="text mono" value={settings.caFile} placeholder="C:\certs\company-root.pem" aria-label={h.caFile} disabled={settings.locked.includes("caFile")} onchange={(e) => setNet("caFile", (e.currentTarget as HTMLInputElement).value.trim())} />
           </Row>
           {#if netError}<div class="error-box">{netError}</div>{/if}
+        {:else if section === "ai"}
+          <AiSettings />
         {:else if section === "notifications"}
           <Row label={h.sound} hint={h.soundHint}>
             <Segmented

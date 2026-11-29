@@ -50,7 +50,7 @@ jobs:
           key: ${{ matrix.target }}
       - run: npm ci
       - name: Build
-        run: npx tauri build --target ${{ matrix.target }} --bundles nsis
+        run: npx tauri build --target ${{ matrix.target }} --bundles nsis,msi
       - name: Collect files
         shell: pwsh
         run: |
@@ -60,6 +60,9 @@ jobs:
           Copy-Item "$rel/grafit.exe" "out/grafit-$v-windows-${{ matrix.arch }}-portable.exe"
           $setup = Get-ChildItem "$rel/bundle/nsis/*-setup.exe" | Select-Object -First 1
           Copy-Item $setup.FullName "out/grafit-$v-windows-${{ matrix.arch }}-setup.exe"
+          # Per-machine MSI for silent company roll-out: msiexec /i <file> /qn
+          $msi = Get-ChildItem "$rel/bundle/msi/*.msi" | Select-Object -First 1
+          Copy-Item $msi.FullName "out/grafit-$v-windows-${{ matrix.arch }}.msi"
           Get-ChildItem out
       - uses: actions/upload-artifact@v4
         with:
@@ -154,6 +157,11 @@ jobs:
       - name: Checksums
         working-directory: dist
         run: sha256sum * > "grafit-$TAG-SHA256SUMS.txt" && cat "grafit-$TAG-SHA256SUMS.txt"
+      - name: Package manager manifests
+        # winget and Chocolatey files with this release's hashes, ready to submit.
+        run: |
+          node packaging/manifests.mjs "$TAG" "dist/grafit-$TAG-SHA256SUMS.txt" manifests
+          (cd manifests && zip -qr "../dist/grafit-$TAG-package-manifests.zip" .)
       - name: Create or update the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -30,6 +30,8 @@ interface Persisted {
   /** Background fetch interval in minutes, 0 turns it off. */
   autoFetchMinutes: number;
   proxy: string;
+  /** git's proxy sign-in: "" (git picks), basic, ntlm, negotiate. */
+  proxyAuth: string;
   caFile: string;
   offline: boolean;
   checkUpdates: boolean;
@@ -71,6 +73,7 @@ class Settings {
   fetchOnOpen = $state(true);
   autoFetchMinutes = $state(15);
   proxy = $state("");
+  proxyAuth = $state("");
   caFile = $state("");
   offline = $state(false);
   checkUpdates = $state(true);
@@ -103,6 +106,7 @@ class Settings {
     this.fetchOnOpen = saved.fetchOnOpen ?? true;
     this.autoFetchMinutes = saved.autoFetchMinutes ?? 15;
     this.proxy = saved.proxy ?? "";
+    this.proxyAuth = saved.proxyAuth ?? "";
     this.caFile = saved.caFile ?? "";
     this.offline = saved.offline ?? false;
     this.checkUpdates = saved.checkUpdates ?? true;
@@ -158,7 +162,7 @@ class Settings {
   /** Values from the administrator's policy file win over the user's and cannot be changed. */
   applyPolicy(policy: Record<string, unknown> | null) {
     if (!policy) return;
-    const allowed = ["offline", "proxy", "caFile", "checkUpdates", "defaultBranch", "fetchOnOpen", "autoFetchMinutes", "ticketUrl", "confirmDangerous"];
+    const allowed = ["offline", "proxy", "proxyAuth", "caFile", "checkUpdates", "defaultBranch", "fetchOnOpen", "autoFetchMinutes", "ticketUrl", "confirmDangerous"];
     const locked: string[] = [];
     for (const key of allowed) {
       if (key in policy) {
@@ -235,6 +239,7 @@ class Settings {
       fetchOnOpen: this.fetchOnOpen,
       autoFetchMinutes: this.autoFetchMinutes,
       proxy: this.proxy,
+      proxyAuth: this.proxyAuth,
       caFile: this.caFile,
       offline: this.offline,
       checkUpdates: this.checkUpdates,

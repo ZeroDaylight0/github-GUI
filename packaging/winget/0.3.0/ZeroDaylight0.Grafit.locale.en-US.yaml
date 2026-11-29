@@ -1,0 +1,22 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
+PackageIdentifier: ZeroDaylight0.Grafit
+PackageVersion: 0.3.0
+PackageLocale: en-US
+Publisher: Grafit
+PublisherUrl: https://github.com/ZeroDaylight0/github-GUI
+PackageName: Grafit
+PackageUrl: https://github.com/ZeroDaylight0/github-GUI
+License: MIT
+LicenseUrl: https://github.com/ZeroDaylight0/github-GUI/blob/main/LICENSE
+ShortDescription: Fast desktop client for Git, GitHub, GitLab and Gitea
+Description: Grafit is a fast desktop client for Git with a simple mode for everyday work and an advanced mode for branches, pull requests, CI and releases. It works with GitHub, GitLab, Gitea, Bitbucket and Azure DevOps.
+Moniker: grafit
+Tags:
+  - git
+  - github
+  - gitlab
+  - gitea
+  - version-control
+ReleaseNotesUrl: https://github.com/ZeroDaylight0/github-GUI/releases/tag/v0.3.0
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0

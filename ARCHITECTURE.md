@@ -33,6 +33,7 @@ Grafit is a [Tauri 2](https://tauri.app) app: a Rust core that runs git and talk
 - **Secrets stay out of arguments and the environment.** Grafit is git's credential helper for the one host a command talks to (`git/credentials.rs`); git's environment holds only a short-lived ticket. See [SECURITY.md](SECURITY.md).
 - **One trait per hosting service.** `hosting/mod.rs` defines `Forge` (pull requests, reviews, issues, CI runs and logs, releases, repositories, SSH keys) and the Tauri commands that dispatch to it. A service that lacks a feature keeps the default method, which says so, and reports it in `Features` so the UI can hide it. Adding a service is one new module.
 - **The interface never waits on git.** Commands run on blocking worker threads; the file watcher coalesces bursts of changes into one refresh.
+- **Big repositories stream.** `runner::stream` reads git's output record by record and can stop early, so history pages in and huge diffs are capped instead of loaded whole. Network commands report `--progress` lines to the status bar. The tracked file list is cached by an index stamp and only crosses into the interface when the index changed. Lists of files and commits render only the rows in view (`VirtualRows.svelte`). `git/scale.rs` turns on partial and sparse clones, FSMonitor, the untracked cache, `feature.manyFiles`, commit-graph and `git maintenance`.
 - **One design system.** All colors, radii and timings are CSS variables (`lib/styles/tokens.css`). Appearance settings, Liquid Glass and high contrast only override those variables.
 - **Demo backend.** `lib/mock.ts` implements the same API with sample data. It powers `npm run dev`, the web demo on GitHub Pages, screenshots and the end-to-end tests.
 
@@ -40,7 +41,8 @@ Grafit is a [Tauri 2](https://tauri.app) app: a Rust core that runs git and talk
 
 - `cargo test` exercises every git feature against real temporary repositories (merge conflicts, interactive rebase, hunks, worktrees, patches, push and pull between local remotes).
 - `npx playwright test` drives the interface in Chromium with the demo backend.
-- CI runs both on Windows and Linux; releases are built by `.github/workflows/release.yml`.
+- `tests/e2e/scale.spec.ts` uses the demo backend's stress mode (300 000 files, 100 000 commits) to keep the lists virtual.
+- CI runs both suites on Windows, Linux and macOS; releases are built by `.github/workflows/release.yml`.
 
 ## Enterprise configuration
 
@@ -50,6 +52,7 @@ Administrators can place a policy file at `%ProgramData%\Grafit\policy.json` (Wi
 {
   "offline": false,
   "proxy": "http://proxy.company.com:3128",
+  "proxyAuth": "negotiate",
   "caFile": "C:\\certs\\company-root.pem",
   "checkUpdates": false,
   "defaultBranch": "main",
@@ -59,3 +62,20 @@ Administrators can place a policy file at `%ProgramData%\Grafit\policy.json` (Wi
   "confirmDangerous": true
 }
 ```
+
+`proxyAuth` is how git signs in to the proxy: `basic`, `ntlm`, `negotiate` (Kerberos) or empty to let git choose. With `ntlm` or `negotiate` and no user name in the proxy address, git signs in as the logged-in Windows user (or the `kinit` ticket on Linux and macOS). Hosting API calls go through open or basic-auth proxies only.
+
+### Silent installation
+
+Each Windows release has a per-machine MSI next to the per-user setup program:
+
+```powershell
+# MSI: installs for all users under Program Files; suits Intune, SCCM and Group Policy
+msiexec /i grafit-v0.4.0-windows-x64.msi /qn /norestart
+msiexec /x grafit-v0.4.0-windows-x64.msi /qn          # remove
+
+# Setup program: installs for the current user only, no administrator rights
+grafit-v0.4.0-windows-x64-setup.exe /S
+```
+
+The MSI keeps one upgrade code across versions, so installing a newer MSI replaces the old one. Pair it with the policy file above to ship settings, and set `"checkUpdates": false` when updates are rolled out centrally.

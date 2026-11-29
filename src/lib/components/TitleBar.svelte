@@ -9,6 +9,8 @@
   import { project } from "$lib/stores/project.svelte";
   import { accounts, initials } from "$lib/stores/accounts.svelte";
   import { tip } from "$lib/tooltip";
+  import RepoTabs from "./RepoTabs.svelte";
+  import { api } from "$lib/api";
 
   let { breadcrumb }: { breadcrumb?: Snippet } = $props();
 
@@ -47,6 +49,8 @@
 
   const close = () => {
     if (!isTauri) return;
+    // git is waiting for this window: closing it ends the diff or merge run.
+    if (ui.toolMode) return void api.toolClose();
     const win = getCurrentWindow();
     if (settings.closeToTray) win.hide();
     else win.close();
@@ -59,11 +63,13 @@
     <span class="name">{i18n.t.app.name}</span>
   </button>
 
-  {#if !atHome}
+  {#if !atHome && !ui.toolMode}
     <button class="tool home" onclick={goHome} use:tip={i18n.t.hub.homeHint}>
       <Icon name="home" size={14} /><span>{i18n.t.hub.home}</span>
     </button>
   {/if}
+
+  {#if !ui.toolMode}<RepoTabs />{/if}
 
   {#if breadcrumb}
     <div class="crumbs" data-tauri-drag-region>{@render breadcrumb()}</div>

@@ -11,7 +11,7 @@ const REPO = "ZeroDaylight0/github-GUI";
 /** Sends proxy, certificate and offline settings to the backend (git and API calls). */
 export async function applyNetwork(): Promise<string | null> {
   try {
-    await api.netConfigure({ proxy: settings.proxy || undefined, caFile: settings.caFile || undefined, offline: settings.offline });
+    await api.netConfigure({ proxy: settings.proxy || undefined, proxyAuth: settings.proxyAuth || undefined, caFile: settings.caFile || undefined, offline: settings.offline });
     return null;
   } catch (e) {
     return String(e);

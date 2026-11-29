@@ -31,8 +31,18 @@ fn probe(path: &Path, source: &'static str) -> Option<GitBinary> {
     })
 }
 
+/// Where Grafit keeps its own portable Git (MinGit on Windows).
+pub fn bundled_dir() -> Option<PathBuf> {
+    Some(dirs::data_local_dir()?.join("Grafit").join("git"))
+}
+
+/// The portable Git in [`bundled_dir`], when it is there and runs.
+pub fn probe_bundled() -> Option<GitBinary> {
+    bundled_candidate().and_then(|p| probe(&p, "bundled"))
+}
+
 fn bundled_candidate() -> Option<PathBuf> {
-    let base = dirs::data_local_dir()?.join("Grafit").join("git");
+    let base = bundled_dir()?;
     let exe = if cfg!(windows) {
         base.join("cmd").join("git.exe")
     } else {
@@ -194,5 +204,240 @@ pub fn run_env(dir: &Path, args: &[&str], envs: &[(String, String)]) -> Result<S
     } else {
         let stderr = String::from_utf8_lossy(&output.stderr);
         Err(Error::Git(stderr.trim().to_string()))
+    }
+}
+
+/// How a streamed command ended.
+#[derive(Debug)]
+pub struct StreamEnd {
+    pub success: bool,
+    /// The reader stopped early and git was terminated.
+    pub stopped: bool,
+    /// Exit code when git ran to the end.
+    pub code: Option<i32>,
+    pub stderr: String,
+}
+
+type ProgressSink = Box<dyn Fn(&Path, &str) + Send + Sync>;
+static PROGRESS: OnceLock<ProgressSink> = OnceLock::new();
+
+/// Installs a callback for progress lines of long network commands (clone, fetch, push).
+pub fn set_progress_sink(sink: ProgressSink) {
+    let _ = PROGRESS.set(sink);
+}
+
+/// Runs git and hands stdout to `on_record` one `sep`-terminated record at a time, without
+/// holding the whole output in memory. Returning `false` stops reading and ends git, so a
+/// caller that needs the first N commits or the first 512 KB of a diff never waits for the
+/// rest. Stderr is read on another thread; lines ending in `\r` or `\n` are passed to the
+/// progress sink when `progress` is set.
+pub fn stream(
+    dir: &Path,
+    args: &[&str],
+    envs: &[(String, String)],
+    sep: u8,
+    progress: bool,
+    mut on_record: impl FnMut(&[u8]) -> bool,
+) -> Result<StreamEnd> {
+    use std::io::{BufRead, BufReader, Read};
+    use std::process::Stdio;
+
+    let git = git_binary().ok_or(Error::GitNotFound)?;
+    let started = std::time::Instant::now();
+    let mut child = base_command(&git.path)
+        .current_dir(dir)
+        .envs(envs.iter().map(|(k, v)| (k.as_str(), v.as_str())))
+        .args(["-c", "core.quotepath=false", "-c", "color.ui=false"])
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+
+    let mut stderr_pipe = child.stderr.take().expect("stderr is piped");
+    let dir_owned = dir.to_path_buf();
+    let errors = std::thread::spawn(move || {
+        // Keep the last 64 KB: enough for any error message, bounded for chatty commands.
+        let mut kept: Vec<u8> = Vec::new();
+        let mut line: Vec<u8> = Vec::new();
+        let mut buf = [0u8; 8192];
+        while let Ok(n) = stderr_pipe.read(&mut buf) {
+            if n == 0 {
+                break;
+            }
+            for &b in &buf[..n] {
+                if b == b'\r' || b == b'\n' {
+                    if progress
+                        && !line.is_empty()
+                        && let Some(sink) = PROGRESS.get()
+                    {
+                        sink(&dir_owned, String::from_utf8_lossy(&line).trim());
+                    }
+                    line.clear();
+                } else {
+                    line.push(b);
+                }
+            }
+            kept.extend_from_slice(&buf[..n]);
+            if kept.len() > 64 * 1024 {
+                kept.drain(..kept.len() - 64 * 1024);
+            }
+        }
+        kept
+    });
+
+    let mut reader =
+        BufReader::with_capacity(64 * 1024, child.stdout.take().expect("stdout is piped"));
+    let mut record = Vec::new();
+    let mut stopped = false;
+    loop {
+        record.clear();
+        let n = reader.read_until(sep, &mut record)?;
+        if n == 0 {
+            break;
+        }
+        if record.last() == Some(&sep) {
+            record.pop();
+        }
+        if !on_record(&record) {
+            stopped = true;
+            let _ = child.kill();
+            break;
+        }
+    }
+    drop(reader);
+    let status = child.wait()?;
+    let stderr = errors.join().unwrap_or_default();
+    let success = stopped || status.success();
+    super::cmdlog::record(dir, args, started.elapsed(), success, &stderr);
+    Ok(StreamEnd {
+        success,
+        stopped,
+        code: status.code(),
+        stderr: String::from_utf8_lossy(&stderr).trim().to_string(),
+    })
+}
+
+/// Stdout of git up to `limit` bytes; the flag says whether more was cut off.
+/// A 2 GB diff of a generated file costs 512 KB instead of 2 GB of memory.
+pub fn run_limited(dir: &Path, args: &[&str], limit: usize) -> Result<(String, bool)> {
+    run_limited_ok(dir, args, limit, &[0])
+}
+
+/// [`run_limited`] that also accepts the given exit codes (`diff --no-index` exits 1 when
+/// the files differ, which is the normal case).
+pub fn run_limited_ok(
+    dir: &Path,
+    args: &[&str],
+    limit: usize,
+    ok_codes: &[i32],
+) -> Result<(String, bool)> {
+    let mut out: Vec<u8> = Vec::new();
+    let mut truncated = false;
+    let end = stream(dir, args, &[], b'\n', false, |line| {
+        if out.len() + line.len() + 1 > limit {
+            truncated = true;
+            return false;
+        }
+        out.extend_from_slice(line);
+        out.push(b'\n');
+        true
+    })?;
+    let accepted = end.stopped || end.code.is_some_and(|c| ok_codes.contains(&c));
+    if !accepted {
+        return Err(Error::Git(end.stderr));
+    }
+    Ok((String::from_utf8_lossy(&out).into_owned(), truncated))
+}
+
+/// Like [`run_raw_env`] for network commands: progress lines go to the progress sink while
+/// git runs, so a long clone or fetch shows how far it is.
+pub fn run_with_progress(
+    dir: &Path,
+    args: &[&str],
+    envs: &[(String, String)],
+) -> Result<std::process::Output> {
+    let mut stdout: Vec<u8> = Vec::new();
+    let end = stream(dir, args, envs, b'\n', true, |line| {
+        stdout.extend_from_slice(line);
+        stdout.push(b'\n');
+        true
+    })?;
+    #[cfg(unix)]
+    let status = {
+        use std::os::unix::process::ExitStatusExt;
+        std::process::ExitStatus::from_raw(if end.success { 0 } else { 1 << 8 })
+    };
+    #[cfg(windows)]
+    let status = {
+        use std::os::windows::process::ExitStatusExt;
+        std::process::ExitStatus::from_raw(if end.success { 0 } else { 1 })
+    };
+    Ok(Output {
+        status,
+        stdout,
+        stderr: end.stderr.into_bytes(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn repo_with_commits(n: usize) -> tempfile::TempDir {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path();
+        run(p, &["init", "-q", "-b", "main"]).unwrap();
+        run(p, &["config", "user.name", "T"]).unwrap();
+        run(p, &["config", "user.email", "t@x"]).unwrap();
+        run(p, &["config", "commit.gpgsign", "false"]).unwrap();
+        for i in 0..n {
+            run(
+                p,
+                &["commit", "-q", "--allow-empty", "-m", &format!("c{i}")],
+            )
+            .unwrap();
+        }
+        d
+    }
+
+    #[test]
+    fn streams_records_and_stops_early() {
+        let d = repo_with_commits(30);
+        let mut seen = Vec::new();
+        let end = stream(d.path(), &["log", "--format=%s%x00"], &[], 0, false, |r| {
+            let s = String::from_utf8_lossy(r).trim().to_string();
+            if !s.is_empty() {
+                seen.push(s);
+            }
+            seen.len() < 5
+        })
+        .unwrap();
+        assert!(end.stopped && end.success);
+        assert_eq!(seen, ["c29", "c28", "c27", "c26", "c25"]);
+    }
+
+    #[test]
+    fn limited_output_is_cut_at_a_line() {
+        let d = repo_with_commits(50);
+        let (text, cut) = run_limited(d.path(), &["log", "--format=%s"], 40).unwrap();
+        assert!(cut);
+        assert!(text.len() <= 40 && text.ends_with('\n'));
+        let (all, cut) = run_limited(d.path(), &["log", "--format=%s"], 1 << 20).unwrap();
+        assert!(!cut);
+        assert_eq!(all.lines().count(), 50);
+    }
+
+    #[test]
+    fn failures_keep_stderr() {
+        let d = tempfile::tempdir().unwrap();
+        let e = run_limited(d.path(), &["log"], 100).unwrap_err();
+        assert!(
+            e.to_string()
+                .to_lowercase()
+                .contains("not a git repository")
+        );
+        let out = run_with_progress(d.path(), &["status"], &[]).unwrap();
+        assert!(!out.status.success());
     }
 }

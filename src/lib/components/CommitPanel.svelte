@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import type { SvelteSet } from "svelte/reactivity";
   import { fly, slide } from "svelte/transition";
   import { flip } from "svelte/animate";
@@ -36,6 +37,18 @@
   let messageInput: HTMLInputElement | undefined = $state();
   let message = $state("");
   let description = $state("");
+
+  // A message offered by the assistant replaces what is typed.
+  $effect(() => {
+    const s = draft.suggestion;
+    if (!s) return;
+    untrack(() => {
+      message = s.message;
+      description = s.description;
+      draft.suggestion = null;
+      messageInput?.focus();
+    });
+  });
 
   const split = $derived(draft.mode === "split");
   // Files ticked right now that are not yet in a queued commit.

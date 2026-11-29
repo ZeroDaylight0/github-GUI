@@ -102,7 +102,11 @@ pub fn explain(stderr: &str) -> String {
 
 pub fn fetch(repo: &Path, envs: &[(String, String)]) -> Result<SyncResult> {
     let remote = need_remote(repo)?;
-    let out = super::runner::run_raw_env(repo, &["fetch", "--prune", "--tags", &remote], envs)?;
+    let out = super::runner::run_with_progress(
+        repo,
+        &["fetch", "--progress", "--prune", "--tags", &remote],
+        envs,
+    )?;
     summary(out)
 }
 
@@ -122,9 +126,9 @@ pub fn pull(repo: &Path, mode: PullMode, envs: &[(String, String)]) -> Result<Sy
             "This branch is not published yet, so there is nothing to pull. Push it first.".into(),
         ));
     }
-    let fetched = summary(super::runner::run_raw_env(
+    let fetched = summary(super::runner::run_with_progress(
         repo,
-        &["fetch", "--prune", &remote],
+        &["fetch", "--progress", "--prune", &remote],
         envs,
     )?)?;
     let args: &[&str] = match mode {
@@ -157,7 +161,7 @@ pub fn push(
     let has_upstream = run_raw(repo, &["rev-parse", "--abbrev-ref", "@{u}"])?
         .status
         .success();
-    let mut args = vec!["push"];
+    let mut args = vec!["push", "--progress"];
     if force_with_lease {
         args.push("--force-with-lease");
     }
@@ -165,12 +169,12 @@ pub fn push(
         args.push("--follow-tags");
     }
     if has_upstream {
-        let out = super::runner::run_raw_env(repo, &args, envs)?;
+        let out = super::runner::run_with_progress(repo, &args, envs)?;
         return summary(out);
     }
     // First push of a new branch: publish it and remember the upstream.
     args.extend(["-u", remote.as_str(), "HEAD"]);
-    let out = super::runner::run_raw_env(repo, &args, envs)?;
+    let out = super::runner::run_with_progress(repo, &args, envs)?;
     summary(out)
 }
 

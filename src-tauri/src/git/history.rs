@@ -34,6 +34,17 @@ pub struct Diff {
     pub binary: bool,
 }
 
+impl Diff {
+    pub fn new(text: String, truncated: bool) -> Self {
+        let binary = text.contains("\nBinary files ") || text.starts_with("Binary files ");
+        Diff {
+            text,
+            truncated,
+            binary,
+        }
+    }
+}
+
 /// Diffs larger than this are cut so a minified bundle cannot freeze the viewer;
 /// the UI offers "show anyway" which asks for the full text.
 pub(crate) const DIFF_LIMIT: usize = 512 * 1024;
@@ -75,22 +86,38 @@ pub fn parse_log(out: &str) -> Vec<Commit> {
         .collect()
 }
 
-pub fn log(repo: &Path, limit: u32) -> Result<Vec<Commit>> {
+/// A page of history (all branches, topological order). The output is parsed record by
+/// record as git writes it, so a page of 1 000 commits from a 1 000 000-commit history
+/// costs the same as from a small one.
+pub fn log(repo: &Path, limit: u32, skip: u32) -> Result<Vec<Commit>> {
     if !has_commits(repo)? {
         return Ok(Vec::new());
     }
     let n = format!("-n{}", limit.clamp(1, 5000));
-    let out = run(
+    let skip = format!("--skip={skip}");
+    let mut commits = Vec::with_capacity(limit as usize);
+    let end = super::runner::stream(
         repo,
         &[
             "log",
             "--all",
             "--topo-order",
             &n,
+            &skip,
             "--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%s%x1f%D%x1e",
         ],
+        &[],
+        RECORD as u8,
+        false,
+        |rec| {
+            commits.extend(parse_log(&String::from_utf8_lossy(rec)));
+            true
+        },
     )?;
-    Ok(parse_log(&out))
+    if !end.success {
+        return Err(Error::Git(end.stderr));
+    }
+    Ok(commits)
 }
 
 fn is_root(repo: &Path, oid: &str) -> Result<bool> {
@@ -174,24 +201,9 @@ pub fn commit_diff(repo: &Path, oid: &str, file: &str, full: bool) -> Result<Dif
         vec!["diff", "-M", parent.as_str(), oid]
     };
     args.extend(["--", file]);
-    let text = run(repo, &args)?;
-    let binary = text.contains("\nBinary files ") || text.starts_with("Binary files ");
-    if !full && text.len() > DIFF_LIMIT {
-        let mut cut = DIFF_LIMIT;
-        while !text.is_char_boundary(cut) {
-            cut -= 1;
-        }
-        return Ok(Diff {
-            text: text[..cut].to_string(),
-            truncated: true,
-            binary,
-        });
-    }
-    Ok(Diff {
-        text,
-        truncated: false,
-        binary,
-    })
+    let limit = if full { usize::MAX } else { DIFF_LIMIT };
+    let (text, truncated) = super::runner::run_limited(repo, &args, limit)?;
+    Ok(Diff::new(text, truncated))
 }
 
 #[cfg(test)]
@@ -218,7 +230,7 @@ def\u{1f}\u{1f}Bob\u{1f}b@x\u{1f}1690000000\u{1f}init\u{1f}\u{1e}\n";
         run(p, &["init", "-b", "main"]).unwrap();
         run(p, &["config", "user.name", "T"]).unwrap();
         run(p, &["config", "user.email", "t@x"]).unwrap();
-        assert!(log(p, 10).unwrap().is_empty());
+        assert!(log(p, 10, 0).unwrap().is_empty());
 
         fs::write(p.join("a.txt"), "one\n").unwrap();
         run(p, &["add", "."]).unwrap();
@@ -228,7 +240,10 @@ def\u{1f}\u{1f}Bob\u{1f}b@x\u{1f}1690000000\u{1f}init\u{1f}\u{1e}\n";
         run(p, &["add", "."]).unwrap();
         run(p, &["commit", "-m", "second"]).unwrap();
 
-        let commits = log(p, 10).unwrap();
+        let commits = log(p, 10, 0).unwrap();
+        let page = log(p, 1, 1).unwrap();
+        assert_eq!(page.len(), 1);
+        assert_eq!(page[0].oid, commits[1].oid, "skip pages through history");
         assert_eq!(commits.len(), 2);
         assert_eq!(commits[0].subject, "second");
 

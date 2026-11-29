@@ -1,0 +1,64 @@
+name: Integration
+
+# Runs Grafit against a real Gitea server over HTTPS with its own certificate authority:
+# clone, push and pull of a private repository through Grafit's credential helper, and
+# pull requests, reviews and merges through the hosting API (src-tauri/tests/gitea.rs).
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: integration-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gitea:
+    name: Gitea over HTTPS
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libdbus-1-dev pkg-config
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+      - run: npm run build
+
+      - name: Start Gitea
+        run: |
+          vars="$(tests/support/gitea.sh)"
+          token="$(echo "$vars" | sed -n 's/^export GRAFIT_GITEA_TOKEN=//p')"
+          echo "::add-mask::$token"
+          echo "$vars" | sed 's/^export //' >> "$GITHUB_ENV"
+
+      - name: Gitea integration test
+        working-directory: src-tauri
+        env:
+          GRAFIT_REQUIRE_GITEA: "1"
+        run: |
+          git config --global user.name "CI"
+          git config --global user.email "ci@example.com"
+          cargo test --locked --test gitea -- --nocapture
+
+      - name: Gitea log
+        if: failure()
+        run: docker logs grafit-gitea 2>&1 | tail -200

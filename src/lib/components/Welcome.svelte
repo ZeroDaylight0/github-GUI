@@ -7,8 +7,11 @@
   import { api, type GitBinary } from "$lib/api";
   import { pickFolder, openExternal } from "$lib/folders";
   import { tip } from "$lib/tooltip";
+  import { toasts } from "$lib/stores/toasts.svelte";
   import AccountList from "./AccountList.svelte";
   import CloneDialog from "./CloneDialog.svelte";
+  import RepoGroups from "./RepoGroups.svelte";
+  import CloneOptionsPicker, { emptyChoice, toOptions } from "./CloneOptionsPicker.svelte";
 
   let { dragging = false }: { dragging?: boolean } = $props();
 
@@ -18,7 +21,23 @@
   let git = $state<GitBinary | null | undefined>(undefined);
   let cloneOpen = $state(false);
   let cloneUrl = $state("");
+  let cloneChoice = $state(emptyChoice());
   let cloning = $state(false);
+
+  const windows = typeof navigator !== "undefined" && /Windows/.test(navigator.userAgent);
+  let installingGit = $state(false);
+
+  async function installPortableGit() {
+    installingGit = true;
+    try {
+      git = await api.mingitInstall();
+      toasts.ok(h.portableGitDone, git.version);
+    } catch (e) {
+      toasts.error(h.portableGitFailed, e);
+    } finally {
+      installingGit = false;
+    }
+  }
 
   function checkGit() {
     api
@@ -57,7 +76,7 @@
     const parent = await pickFolder(t.pickCloneParent);
     if (!parent) return;
     cloning = true;
-    const ok = await project.clone(url, parent);
+    const ok = await project.clone(url, parent, toOptions(cloneChoice));
     cloning = false;
     if (ok) cloneUrl = "";
   }
@@ -110,6 +129,7 @@
                 <Icon name="user" size={13} />{h.fromAccount}
               </button>
             </div>
+            <CloneOptionsPicker bind:value={cloneChoice} disabled={cloning} />
           </form>
         </section>
       </div>
@@ -147,6 +167,8 @@
           <div class="recent-empty">{t.noRecent}</div>
         {/each}
       </section>
+
+      {#if project.recent.length}<RepoGroups />{/if}
     </div>
 
     <aside class="aside">
@@ -167,6 +189,11 @@
         {:else}
           <p class="card-hint">{h.gitMissingHint}</p>
           <div class="git-actions">
+            {#if windows}
+              <button class="primary" disabled={installingGit} onclick={installPortableGit} use:tip={h.portableGitHint}>
+                {#if installingGit}<span class="spinner"></span>{h.portableGitBusy}{:else}{h.portableGit}{/if}
+              </button>
+            {/if}
             <button class="secondary" onclick={() => openExternal("https://git-scm.com/downloads")}>{h.installGit}</button>
             <button class="secondary" onclick={checkGit}>{h.checkAgain}</button>
           </div>
