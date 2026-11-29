@@ -7,6 +7,10 @@
     | "issues"
     | "actions"
     | "releases"
+    | "workspaces"
+    | "bisect"
+    | "safety"
+    | "doctor"
     | "tools"
     | "terminal";
 </script>
@@ -24,6 +28,10 @@
   import CommandLog from "./CommandLog.svelte";
   import HostingView from "../HostingView.svelte";
   import RepoTools from "../RepoTools.svelte";
+  import WorkspacesView from "../stage/WorkspacesView.svelte";
+  import BisectView from "../stage/BisectView.svelte";
+  import SafetyView from "../stage/SafetyView.svelte";
+  import DoctorView from "../stage/DoctorView.svelte";
   import PublishDialog from "../PublishDialog.svelte";
   import { tip } from "$lib/tooltip";
   import { fly } from "svelte/transition";
@@ -65,6 +73,10 @@
     { id: "issues", icon: "issue", label: () => t.issues },
     { id: "actions", icon: "play", label: () => t.actions },
     { id: "releases", icon: "tag", label: () => t.releases },
+    { id: "workspaces", icon: "layers", label: () => i18n.t.stage.workspaces },
+    { id: "bisect", icon: "split", label: () => i18n.t.stage.bisect },
+    { id: "safety", icon: "shield", label: () => i18n.t.stage.safety },
+    { id: "doctor", icon: "pulse", label: () => i18n.t.stage.doctor },
     { id: "tools", icon: "box", label: () => i18n.t.hub.tools },
     { id: "terminal", icon: "terminal", label: () => t.terminal },
   ];
@@ -168,6 +180,14 @@
             <HistoryView />
           {:else if section === "branches"}
             <BranchesView />
+          {:else if section === "workspaces"}
+            <WorkspacesView />
+          {:else if section === "bisect"}
+            <BisectView />
+          {:else if section === "safety"}
+            <SafetyView />
+          {:else if section === "doctor"}
+            <DoctorView />
           {:else if section === "tools"}
             <RepoTools />
           {:else if section === "terminal"}
@@ -208,11 +228,14 @@
     align-items: center;
     gap: 4px;
     padding: 10px 6px;
+    overflow-y: auto;
+    scrollbar-width: none;
     background: var(--bg-sunken);
     border-right: 1px solid var(--line);
   }
 
   .rail-btn {
+    flex: none;
     position: relative;
     width: 42px;
     height: 40px;
