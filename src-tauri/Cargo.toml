@@ -1,6 +1,6 @@
 [package]
 name = "grafit"
-version = "1.0.0"
+version = "1.0.1"
 description = "Fast cross-platform desktop client for Git, GitHub, GitLab and Gitea"
 authors = ["ZeroDaylight0"]
 edition = "2024"

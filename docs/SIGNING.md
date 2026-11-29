@@ -16,5 +16,5 @@ Until then, to run an unsigned build on Windows: click **More info → Run anywa
 Every release includes `SHA256SUMS.txt` so downloads can be verified:
 
 ```powershell
-Get-FileHash .\grafit-v1.0.0-windows-x64-setup.exe -Algorithm SHA256
+Get-FileHash .\grafit-v1.0.1-windows-x64-setup.exe -Algorithm SHA256
 ```
