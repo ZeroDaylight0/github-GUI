@@ -5,7 +5,10 @@ export interface TreeFolder {
   name: string;
   path: string;
   children: TreeNode[];
-  files: FileChange[];
+  /** Pending changes anywhere below this folder. */
+  changes: FileChange[];
+  /** Files anywhere below this folder, changed or not. */
+  count: number;
 }
 
 export interface TreeFile {
@@ -22,44 +25,54 @@ export interface Row {
   depth: number;
 }
 
-/** Builds a folder tree; single-child folder chains are collapsed ("src/routes"). */
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
+type Building = TreeFolder & { byName: Map<string, Building> };
+
+/**
+ * Builds a folder tree; single-child folder chains are collapsed ("src/routes").
+ * Linear in the number of files: folders are found through a map, and each folder keeps
+ * only its pending changes and a count, so 400 000 files stay fast and small.
+ */
 export function buildTree(files: FileChange[]): TreeFolder {
-  const root: TreeFolder = { type: "folder", name: "", path: "", children: [], files: [] };
+  const root: Building = { type: "folder", name: "", path: "", children: [], changes: [], count: 0, byName: new Map() };
   for (const change of files) {
-    const parts = change.path.split("/");
+    const pending = change.kind !== "unchanged";
     let folder = root;
-    folder.files.push(change);
-    for (let i = 0; i < parts.length - 1; i++) {
-      const path = parts.slice(0, i + 1).join("/");
-      let next = folder.children.find((c): c is TreeFolder => c.type === "folder" && c.path === path);
+    folder.count++;
+    if (pending) folder.changes.push(change);
+    let from = 0;
+    for (let slash = change.path.indexOf("/"); slash !== -1; slash = change.path.indexOf("/", from)) {
+      const name = change.path.slice(from, slash);
+      let next = folder.byName.get(name);
       if (!next) {
-        next = { type: "folder", name: parts[i], path, children: [], files: [] };
+        next = { type: "folder", name, path: change.path.slice(0, slash), children: [], changes: [], count: 0, byName: new Map() };
+        folder.byName.set(name, next);
         folder.children.push(next);
       }
-      next.files.push(change);
+      next.count++;
+      if (pending) next.changes.push(change);
       folder = next;
+      from = slash + 1;
     }
-    folder.children.push({ type: "file", name: parts[parts.length - 1], path: change.path, change });
+    folder.children.push({ type: "file", name: change.path.slice(from), path: change.path, change });
   }
-  compact(root);
-  return root;
+  return compact(root);
 }
 
-function compact(folder: TreeFolder) {
-  folder.children = folder.children.map((child) => {
+function compact(folder: Building): TreeFolder {
+  const children = folder.children.map((child): TreeNode => {
     if (child.type !== "folder") return child;
-    let current = child;
+    let current = child as Building;
+    let name = current.name;
     while (current.children.length === 1 && current.children[0].type === "folder") {
-      const only = current.children[0];
-      current = { ...only, name: `${current.name}/${only.name}` };
+      current = current.children[0] as Building;
+      name = `${name}/${current.name}`;
     }
-    compact(current);
-    return current;
+    return { ...compact(current), name };
   });
-  folder.children.sort((a, b) => {
-    if (a.type !== b.type) return a.type === "folder" ? -1 : 1;
-    return a.name.localeCompare(b.name);
-  });
+  children.sort((a, b) => (a.type !== b.type ? (a.type === "folder" ? -1 : 1) : collator.compare(a.name, b.name)));
+  return { type: "folder", name: folder.name, path: folder.path, children, changes: folder.changes, count: folder.count };
 }
 
 /** Flattens the tree into visible rows, skipping collapsed folders. */

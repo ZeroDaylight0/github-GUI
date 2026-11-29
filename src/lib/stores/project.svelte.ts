@@ -1,6 +1,6 @@
 import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
-import { api, isTauri, type RepoInfo, type Status } from "$lib/api";
+import { api, isTauri, type CloneOptions, type GitProgress, type RepoInfo, type Status } from "$lib/api";
 import { settings } from "$lib/stores/settings.svelte";
 import { toasts } from "$lib/stores/toasts.svelte";
 import { i18n } from "$lib/i18n/index.svelte";
@@ -29,8 +29,9 @@ function loadRecent(): RecentProject[] {
 class Project {
   repo = $state<RepoInfo | null>(null);
   status = $state<Status | null>(null);
-  /** Every tracked or not-ignored file in the project, changed or not. */
-  allFiles = $state<string[]>([]);
+  /** Every tracked file in the project; untracked files come with the status. */
+  allFiles = $state.raw<string[]>([]);
+  #filesStamp: string | undefined;
   recent = $state<RecentProject[]>([]);
   loading = $state(false);
   error = $state<string | null>(null);
@@ -38,6 +39,8 @@ class Project {
   syncing = $state<"fetch" | "pull" | "push" | null>(null);
   /** Bumped after operations that rewrite history so views reload. */
   revision = $state(0);
+  /** Last progress line of a running clone, fetch, pull or push. */
+  progress = $state<GitProgress | null>(null);
 
   #refreshing = false;
   #queued = false;
@@ -56,6 +59,9 @@ class Project {
     if (isTauri) {
       listen<string>("repo-changed", (e) => {
         if (e.payload === this.repo?.path) this.refresh();
+      });
+      listen<GitProgress>("git-progress", (e) => {
+        if (this.syncing || this.loading) this.progress = e.payload;
       });
     }
   }
@@ -78,6 +84,7 @@ class Project {
       this.repo = await api.repoOpen(path);
       this.status = null;
       this.allFiles = [];
+      this.#filesStamp = undefined;
       this.remember(this.repo);
       this.watch();
       this.#lastFetch = Date.now();
@@ -110,6 +117,7 @@ class Project {
       if (!quiet) toasts.error(i18n.t.hub.fetchFailed, e);
     } finally {
       this.syncing = null;
+      this.progress = null;
     }
   }
 
@@ -125,6 +133,7 @@ class Project {
       toasts.error(i18n.t.hub.pullFailed, e);
     } finally {
       this.syncing = null;
+      this.progress = null;
     }
   }
 
@@ -140,6 +149,7 @@ class Project {
       toasts.error(i18n.t.hub.pushFailed, e);
     } finally {
       this.syncing = null;
+      this.progress = null;
     }
   }
 
@@ -160,11 +170,11 @@ class Project {
   }
 
   /** Clones `url` into a new folder under `parent` and opens it. */
-  async clone(url: string, parent: string): Promise<boolean> {
+  async clone(url: string, parent: string, options?: CloneOptions): Promise<boolean> {
     this.loading = true;
     this.error = null;
     try {
-      const repo = await api.repoClone(url, parent);
+      const repo = await api.repoClone(url, parent, options);
       await this.open(repo.path);
       return true;
     } catch (e) {
@@ -172,6 +182,7 @@ class Project {
       return false;
     } finally {
       this.loading = false;
+      this.progress = null;
     }
   }
 
@@ -207,10 +218,12 @@ class Project {
       do {
         this.#queued = false;
         const path: string = this.repo.path;
-        const [status, files] = await Promise.all([api.repoStatus(path), api.repoFiles(path)]);
+        const [status, list] = await Promise.all([api.repoStatus(path), api.repoFiles(path, this.#filesStamp)]);
         if (this.repo?.path === path) {
           this.status = status;
-          this.allFiles = files;
+          // Unchanged index: keep the list (a large repository's is tens of MB).
+          if (list.files) this.allFiles = list.files;
+          this.#filesStamp = list.stamp;
           this.noteState(path, { isRepo: true, branch: status.branch.head, changes: status.files.length });
         }
       } while (this.#queued && this.repo?.isRepo);

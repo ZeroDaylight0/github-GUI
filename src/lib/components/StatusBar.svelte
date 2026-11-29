@@ -25,6 +25,12 @@
     <span class="mono">↑{branch.ahead} ↓{branch.behind}</span>
   {/if}
   <span class="grow"></span>
+  {#if project.progress}
+    <span class="progress" role="status" aria-live="polite">
+      {#if project.progress.percent !== null}<span class="meter"><span style:width="{project.progress.percent}%"></span></span>{/if}
+      <span class="ptext">{project.progress.text}</span>
+    </span>
+  {/if}
   {#if isDemo}
     <span class="demo">{i18n.t.hub.demoNote}</span>
   {/if}
@@ -34,6 +40,37 @@
 </footer>
 
 <style>
+  .progress {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    max-width: 46%;
+    color: var(--text-muted);
+  }
+
+  .ptext {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .meter {
+    flex: none;
+    width: 90px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--surface-2);
+    overflow: hidden;
+  }
+
+  .meter span {
+    display: block;
+    height: 100%;
+    background: var(--accent);
+    transition: width 120ms linear;
+  }
+
   .demo {
     padding: 1px 8px;
     border-radius: 999px;

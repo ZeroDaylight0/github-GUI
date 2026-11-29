@@ -9,6 +9,7 @@
   import { tip } from "$lib/tooltip";
   import AccountList from "./AccountList.svelte";
   import CloneDialog from "./CloneDialog.svelte";
+  import CloneOptionsPicker, { emptyChoice, toOptions } from "./CloneOptionsPicker.svelte";
 
   let { dragging = false }: { dragging?: boolean } = $props();
 
@@ -18,6 +19,7 @@
   let git = $state<GitBinary | null | undefined>(undefined);
   let cloneOpen = $state(false);
   let cloneUrl = $state("");
+  let cloneChoice = $state(emptyChoice());
   let cloning = $state(false);
 
   function checkGit() {
@@ -57,7 +59,7 @@
     const parent = await pickFolder(t.pickCloneParent);
     if (!parent) return;
     cloning = true;
-    const ok = await project.clone(url, parent);
+    const ok = await project.clone(url, parent, toOptions(cloneChoice));
     cloning = false;
     if (ok) cloneUrl = "";
   }
@@ -110,6 +112,7 @@
                 <Icon name="user" size={13} />{h.fromAccount}
               </button>
             </div>
+            <CloneOptionsPicker bind:value={cloneChoice} disabled={cloning} />
           </form>
         </section>
       </div>

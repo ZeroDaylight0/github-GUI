@@ -6,6 +6,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use super::history::{DIFF_LIMIT, Diff};
+use super::runner::run_limited_ok;
 use super::runner::{run, run_raw, run_with_stdin};
 use crate::error::{Error, Result};
 
@@ -101,38 +102,26 @@ pub fn discard(repo: &Path, items: &[DiscardItem]) -> Result<()> {
 
 /// Diff of a pending change against HEAD (or the empty tree for new files).
 pub fn worktree_diff(repo: &Path, file: &str, untracked: bool, full: bool) -> Result<Diff> {
-    let text = if untracked {
-        // `--no-index` exits with 1 when files differ, which is the normal case here.
+    let limit = if full { usize::MAX } else { DIFF_LIMIT };
+    let (text, truncated) = if untracked {
         let null = if cfg!(windows) { "NUL" } else { "/dev/null" };
-        let out = run_raw(repo, &["diff", "--no-index", "--", null, file])?;
-        String::from_utf8_lossy(&out.stdout).into_owned()
+        run_limited_ok(
+            repo,
+            &["diff", "--no-index", "--", null, file],
+            limit,
+            &[0, 1],
+        )?
     } else {
         let has_head = run_raw(repo, &["rev-parse", "--verify", "--quiet", "HEAD"])?
             .status
             .success();
         if has_head {
-            run(repo, &["diff", "-M", "HEAD", "--", file])?
+            run_limited_ok(repo, &["diff", "-M", "HEAD", "--", file], limit, &[0])?
         } else {
-            run(repo, &["diff", "--cached", "--", file])?
+            run_limited_ok(repo, &["diff", "--cached", "--", file], limit, &[0])?
         }
     };
-    let binary = text.contains("\nBinary files ") || text.starts_with("Binary files ");
-    if !full && text.len() > DIFF_LIMIT {
-        let mut cut = DIFF_LIMIT;
-        while !text.is_char_boundary(cut) {
-            cut -= 1;
-        }
-        return Ok(Diff {
-            text: text[..cut].to_string(),
-            truncated: true,
-            binary,
-        });
-    }
-    Ok(Diff {
-        text,
-        truncated: false,
-        binary,
-    })
+    Ok(Diff::new(text, truncated))
 }
 
 /// Undoes the last commit but keeps its changes in the working tree.

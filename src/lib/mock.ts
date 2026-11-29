@@ -39,6 +39,10 @@ import type {
   Tag,
   WorkflowRun,
   RunJob,
+  FileList,
+  CloneOptions,
+  ScaleInfo,
+  ScaleSettings,
   CommandEntry,
   Stash,
   Branch,
@@ -55,6 +59,21 @@ import type {
 
 export const DEMO_PATH = "C:\\Projects\\shop-api";
 
+let scale: ScaleInfo = {
+  trackedFiles: 1_284,
+  partial: null,
+  shallow: false,
+  sparse: false,
+  sparseFolders: [],
+  fsmonitor: false,
+  fsmonitorSupported: true,
+  untrackedCache: false,
+  manyFiles: false,
+  commitGraph: true,
+  maintenance: false,
+  large: false,
+};
+
 let changes: FileChange[] = [
   { path: "src/server.ts", origPath: null, kind: "modified", staged: false, unstaged: true, size: 4_210 },
   { path: "src/routes/orders.ts", origPath: null, kind: "untracked", staged: false, unstaged: true, size: 9_874 },
@@ -64,6 +83,29 @@ let changes: FileChange[] = [
   { path: "assets/demo.mp4", origPath: null, kind: "untracked", staged: false, unstaged: true, size: 148_897_792 },
   { path: ".env", origPath: null, kind: "untracked", staged: false, unstaged: true, size: 96 },
 ];
+
+/**
+ * Stress mode for tests and benchmarks: `localStorage["grafit.demo.large"] = "300000"` makes
+ * the demo project a monorepo with that many files and a long history.
+ */
+const largeCount = (() => {
+  try {
+    return Number(localStorage.getItem("grafit.demo.large")) || 0;
+  } catch {
+    return 0;
+  }
+})();
+let largeFiles: string[] | null = null;
+function bigTree(n: number): string[] {
+  const out: string[] = [];
+  const exts = ["ts", "rs", "md", "json", "cc", "h", "py"];
+  for (let i = 0; out.length < n; i++) {
+    const pkg = `packages/pkg-${String(i % 400).padStart(3, "0")}`;
+    const mod = `module-${(i >> 4) % 64}`;
+    out.push(`${pkg}/src/${mod}/file-${i}.${exts[i % exts.length]}`);
+  }
+  return out.sort();
+}
 
 const tracked = [
   ".gitignore",
@@ -130,8 +172,11 @@ export const mock = {
     remotes: [{ name: "origin", url: "https://github.com/acme/shop-api.git" }],
   }),
   repoInit: async (path: string): Promise<RepoInfo> => mock.repoOpen(path),
-  repoClone: async (url: string, parent: string): Promise<RepoInfo> =>
-    mock.repoOpen(`${parent}\\${url.split("/").pop()?.replace(/\.git$/, "") ?? "repo"}`),
+  repoClone: async (url: string, parent: string, options?: CloneOptions): Promise<RepoInfo> => {
+    // Lets the end-to-end tests see exactly what the UI asked for.
+    (globalThis as { __lastClone?: unknown }).__lastClone = { url, options };
+    return mock.repoOpen(`${parent}\\${url.split("/").pop()?.replace(/\.git$/, "") ?? "repo"}`);
+  },
   repoStatus: async (): Promise<Status> => ({
     branch: {
       head: branches.find((b) => b.current)?.name ?? "main",
@@ -144,9 +189,40 @@ export const mock = {
     },
     files: changes,
   }),
-  repoFiles: async (): Promise<string[]> => {
-    const all = new Set([...tracked, ...changes.filter((c) => c.kind !== "deleted").map((c) => c.path)]);
-    return [...all].sort();
+  repoFiles: async (_p?: string, known?: string): Promise<FileList> => {
+    if (largeCount) {
+      largeFiles ??= bigTree(largeCount);
+      return { stamp: `large-${largeCount}`, files: known === `large-${largeCount}` ? null : largeFiles };
+    }
+    const files = [...new Set([...tracked, ...changes.filter((c) => c.kind !== "deleted").map((c) => c.path)])].sort();
+    const stamp = files.join("|").length.toString(36) + files.length;
+    return { stamp, files: known === stamp ? null : files };
+  },
+  scaleInfo: async (): Promise<ScaleInfo> => {
+    if (largeCount && scale.trackedFiles !== largeCount) {
+      scale = { ...scale, trackedFiles: largeCount, large: largeCount >= 50_000, commitGraph: false, partial: "blob:none" };
+    }
+    return { ...scale };
+  },
+  scaleApply: async (_p: string, s: ScaleSettings): Promise<ScaleInfo> => {
+    await wait(400);
+    scale = { ...scale, ...s };
+    return { ...scale };
+  },
+  sparseSet: async (_p: string, folders: string[]): Promise<ScaleInfo> => {
+    await wait(300);
+    scale = { ...scale, sparse: folders.length > 0, sparseFolders: folders };
+    return { ...scale };
+  },
+  repoFolders: async (_p: string, parent?: string): Promise<string[]> => {
+    if (parent) return [];
+    if (largeCount) return [...new Set((largeFiles ??= bigTree(largeCount)).map((f) => f.split("/")[0]))].slice(0, 200);
+    return ["docs", "scripts", "src", "tests"];
+  },
+  repoUnshallow: async (): Promise<ScaleInfo> => {
+    await wait(600);
+    scale = { ...scale, shallow: false };
+    return { ...scale };
   },
   repoCommit: async (_path: string, plans: CommitPlan[]): Promise<CommitResult[]> => {
     const done = new Set(plans.flatMap((p) => p.files));
@@ -157,11 +233,29 @@ export const mock = {
     (stashes ??= [{ name: "stash@{0}", message: "On feature/payments: WIP payment tests", time: now - 5_400 }]),
   gitCommandLog: async (): Promise<CommandEntry[]> => [
     { id: 1, at: Date.now() - 4000, dir: DEMO_PATH, command: "git status --porcelain=v2 --branch -z --untracked-files=all", millis: 21, ok: true, error: null },
-    { id: 2, at: Date.now() - 3000, dir: DEMO_PATH, command: "git ls-files -z --cached --others --exclude-standard", millis: 9, ok: true, error: null },
+    { id: 2, at: Date.now() - 3000, dir: DEMO_PATH, command: "git ls-files -z --cached", millis: 9, ok: true, error: null },
     { id: 3, at: Date.now() - 2000, dir: DEMO_PATH, command: "git log --all --topo-order -n400 --format=…", millis: 38, ok: true, error: null },
     { id: 4, at: Date.now() - 1000, dir: DEMO_PATH, command: "git for-each-ref refs/heads refs/remotes", millis: 6, ok: true, error: null },
   ],
-  repoLog: async (): Promise<Commit[]> => history,
+  repoLog: async (_p: string, limit = 400, skip = 0): Promise<Commit[]> => {
+    if (!largeCount) return history.slice(skip, skip + limit);
+    // A long linear history after the demo commits, generated page by page.
+    const out: Commit[] = [];
+    for (let i = skip; i < skip + limit && i < largeCount; i++) {
+      if (i < history.length) out.push(history[i]);
+      else {
+        const oid = (0x10000000 + i).toString(16);
+        const parent = (0x10000000 + i + 1).toString(16);
+        out.push(c(oid, i + 1 < largeCount ? [parent] : [], `dev-${"abc"[i % 3]}`, 259_200 + i * 600, `chore: generated commit ${i}`));
+      }
+    }
+    if (skip < history.length && out.length > history.length - skip) {
+      // Link the last demo commit to the generated chain.
+      const last = out[history.length - 1 - skip];
+      if (last) out[history.length - 1 - skip] = { ...last, parents: [(0x10000000 + history.length).toString(16)] };
+    }
+    return out;
+  },
   repoBranches: async (): Promise<Branch[]> => branches,
   branchCheckout: async (_p: string, name: string) => {
     branches = branches.map((b) => ({ ...b, current: !b.remote && b.name === name }));

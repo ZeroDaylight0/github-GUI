@@ -19,6 +19,41 @@ pub fn credential_helper(action: Option<&str>) -> i32 {
     git::credentials::helper_main(action)
 }
 
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Progress {
+    dir: String,
+    text: String,
+    percent: Option<u8>,
+}
+
+/// Forwards git's progress lines ("Receiving objects:  42% (…)") to the UI, at most ten
+/// a second; the last line of a phase (100%) always goes through.
+fn progress_sink(handle: tauri::AppHandle) -> impl Fn(&std::path::Path, &str) + Send + Sync {
+    let last = std::sync::Mutex::new(std::time::Instant::now() - std::time::Duration::from_secs(1));
+    move |dir, text| {
+        let percent = text
+            .split_once('%')
+            .and_then(|(head, _)| head.rsplit(' ').next())
+            .and_then(|n| n.trim().parse::<u8>().ok());
+        let done = percent == Some(100);
+        if let Ok(mut l) = last.lock() {
+            if !done && l.elapsed() < std::time::Duration::from_millis(100) {
+                return;
+            }
+            *l = std::time::Instant::now();
+        }
+        let _ = handle.emit(
+            "git-progress",
+            Progress {
+                dir: dir.to_string_lossy().into_owned(),
+                text: text.to_string(),
+                percent,
+            },
+        );
+    }
+}
+
 /// Pieces integration tests drive directly.
 #[doc(hidden)]
 pub mod testing {
@@ -39,6 +74,8 @@ pub fn run() {
             git::cmdlog::set_sink(Box::new(move |entry| {
                 let _ = handle.emit("git-command", entry);
             }));
+            let handle = app.handle().clone();
+            git::runner::set_progress_sink(Box::new(progress_sink(handle)));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -147,6 +184,11 @@ pub fn run() {
             oauth::github_web_available,
             oauth::github_web_signin,
             oauth::github_web_cancel,
+            commands::scale_info,
+            commands::scale_apply,
+            commands::sparse_set,
+            commands::repo_folders,
+            commands::repo_unshallow,
             watcher::watch_repo,
             watcher::unwatch_repo,
         ])

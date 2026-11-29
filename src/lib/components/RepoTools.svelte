@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { api, isTauri, type Hook, type LfsInfo, type LfsLock, type Signing, type SshKey, type Submodule, type Worktree } from "$lib/api";
+  import { api, isTauri, type Hook, type LfsInfo, type ScaleInfo, type ScaleSettings, type LfsLock, type Signing, type SshKey, type Submodule, type Worktree } from "$lib/api";
   import { i18n, fmt } from "$lib/i18n/index.svelte";
   import { project } from "$lib/stores/project.svelte";
   import { accounts } from "$lib/stores/accounts.svelte";
@@ -27,6 +27,56 @@
   let locksError = $state<string | null>(null);
   let lockFile = $state("");
   let starter = $state(emptyStarter());
+  let scale = $state<ScaleInfo | null>(null);
+  let scaleEdit = $state<ScaleSettings | null>(null);
+  let folders = $state<string[] | null>(null);
+  let sparsePick = $state<string[]>([]);
+  let sparseExtra = $state("");
+
+  function editable(i: ScaleInfo): ScaleSettings {
+    return { fsmonitor: i.fsmonitor, untrackedCache: i.untrackedCache, manyFiles: i.manyFiles, commitGraph: i.commitGraph, maintenance: i.maintenance };
+  }
+
+  function setScale(i: ScaleInfo | null) {
+    scale = i;
+    scaleEdit = i ? editable(i) : null;
+    sparsePick = i ? [...i.sparseFolders] : [];
+  }
+
+  const scaleDirty = $derived(!!scale && !!scaleEdit && JSON.stringify(editable(scale)) !== JSON.stringify(scaleEdit));
+
+  function recommend() {
+    if (!scale || !scaleEdit) return;
+    scaleEdit = { fsmonitor: scale.fsmonitorSupported, untrackedCache: true, manyFiles: true, commitGraph: true, maintenance: true };
+  }
+
+  async function scaleAct(run: () => Promise<ScaleInfo>, done: string) {
+    try {
+      setScale(await run());
+      toasts.ok(done);
+      await project.refresh();
+    } catch (e) {
+      toasts.error(t.opFailed, e);
+    }
+  }
+
+  async function loadFolders() {
+    try {
+      folders = await api.repoFolders(path);
+    } catch (e) {
+      toasts.error(t.opFailed, e);
+    }
+  }
+
+  function toggleFolder(f: string, on: boolean) {
+    sparsePick = on ? [...sparsePick, f] : sparsePick.filter((x) => x !== f);
+  }
+
+  function addSparseExtra() {
+    const f = sparseExtra.trim().replace(/^\/+|\/+$/g, "");
+    if (f && !sparsePick.includes(f)) sparsePick = [...sparsePick, f];
+    sparseExtra = "";
+  }
 
   async function loadLocks() {
     locksError = null;
@@ -82,6 +132,7 @@
       safe(api.repoHooks(p), []),
       safe(api.sshKeys(), []),
     ]);
+    setScale(await safe(api.scaleInfo(p), null));
   }
 
   onMount(load);
@@ -157,6 +208,57 @@
     </div>
     {#if !editors.length}<p class="hint">{t.noEditors}</p>{/if}
   </section>
+
+  {#if scale && scaleEdit}
+    <section class="card wide" aria-labelledby="scale-title">
+      <h3 id="scale-title"><Icon name="zap" size={15} />{t.scaleTitle}</h3>
+      <p class="hint">{t.scaleHint}</p>
+      <div class="chips">
+        <span class="chip">{fmt(t.scaleFiles, { n: scale.trackedFiles.toLocaleString() })}</span>
+        {#if scale.partial}<span class="chip">{fmt(t.scalePartial, { filter: scale.partial })}</span>{/if}
+        {#if scale.shallow}<span class="chip">{t.scaleShallow}</span>{/if}
+      </div>
+      {#if scale.large && !scale.commitGraph}<p class="suggest">{fmt(t.scaleSuggest, { n: scale.trackedFiles.toLocaleString() })}</p>{/if}
+      <div class="scale-grid">
+        <label class="check-row" use:tip={scale.fsmonitorSupported ? t.scaleFsmonitorHint : t.scaleFsmonitorNo}>
+          <input type="checkbox" bind:checked={scaleEdit.fsmonitor} disabled={!scale.fsmonitorSupported} />{t.scaleFsmonitor}
+        </label>
+        <label class="check-row" use:tip={t.scaleUntrackedHint}><input type="checkbox" bind:checked={scaleEdit.untrackedCache} />{t.scaleUntracked}</label>
+        <label class="check-row" use:tip={t.scaleManyFilesHint}><input type="checkbox" bind:checked={scaleEdit.manyFiles} />{t.scaleManyFiles}</label>
+        <label class="check-row" use:tip={t.scaleCommitGraphHint}><input type="checkbox" bind:checked={scaleEdit.commitGraph} />{t.scaleCommitGraph}</label>
+        <label class="check-row" use:tip={t.scaleMaintenanceHint}><input type="checkbox" bind:checked={scaleEdit.maintenance} />{t.scaleMaintenance}</label>
+      </div>
+      <div class="row wrap">
+        <button class="btn small primary" disabled={!scaleDirty} onclick={() => scaleAct(() => api.scaleApply(path, scaleEdit!), t.scaleApplied)}>{t.scaleApply}</button>
+        <button class="btn small" onclick={recommend}>{t.scaleRecommended}</button>
+        {#if scale.shallow}
+          <button class="btn small" onclick={() => scaleAct(() => api.repoUnshallow(path), t.unshallowed)}><Icon name="download" size={12} />{t.unshallow}</button>
+        {/if}
+      </div>
+
+      <div class="sub-title">{t.sparseTitle}</div>
+      <p class="hint">{t.sparseHint}</p>
+      <div class="chips">
+        {#each sparsePick as f (f)}
+          <span class="chip mono">{f}<button class="x" aria-label={t.remove} onclick={() => toggleFolder(f, false)}><Icon name="close" size={9} /></button></span>
+        {:else}
+          <span class="hint">{t.sparseAll}</span>
+        {/each}
+      </div>
+      {#if folders}
+        <div class="folders">
+          {#each folders as f (f)}
+            <label class="check-row"><input type="checkbox" checked={sparsePick.includes(f)} onchange={(e) => toggleFolder(f, (e.currentTarget as HTMLInputElement).checked)} /><span class="mono">{f}</span></label>
+          {/each}
+        </div>
+      {/if}
+      <form class="row" onsubmit={(e) => (e.preventDefault(), addSparseExtra())}>
+        <input class="input mono" placeholder="services/api" bind:value={sparseExtra} aria-label={t.sparseTitle} />
+        {#if !folders}<button type="button" class="btn small" onclick={loadFolders}>{t.sparseLoad}</button>{/if}
+        <button type="button" class="btn small primary" disabled={JSON.stringify(sparsePick) === JSON.stringify(scale.sparseFolders)} onclick={() => scaleAct(() => api.sparseSet(path, sparsePick), t.sparseSaved)}>{t.sparseSave}</button>
+      </form>
+    </section>
+  {/if}
 
   <section class="card">
     <h3><Icon name="branch" size={15} />{t.worktrees}</h3>
@@ -391,6 +493,34 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .suggest {
+    margin: 0;
+    padding: 7px 10px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-sunken);
+    font-size: 12px;
+    color: var(--accent-text);
+  }
+
+  .scale-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 6px 14px;
+    font-size: 12.5px;
+  }
+
+  .folders {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 4px 12px;
+    max-height: 200px;
+    overflow: auto;
+    padding: 6px 8px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-sunken);
+    font-size: 12px;
   }
 
   .chips {
