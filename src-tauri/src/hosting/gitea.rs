@@ -163,14 +163,24 @@ impl Forge for Gitea {
             MergeMethod::Squash => "squash",
             MergeMethod::Rebase => "rebase",
         };
-        self.send(
-            t,
-            Method::POST,
-            &format!("/repos/{}/{}/pulls/{number}/merge", t.owner, t.name),
-            Some(json!({ "Do": m })),
-        )
-        .await?;
-        Ok(())
+        // Gitea works out in the background whether a pull request can be merged and
+        // answers 405 "Please try again later" until it has; right after opening one or
+        // pushing to it, wait briefly and try again.
+        let path = format!("/repos/{}/{}/pulls/{number}/merge", t.owner, t.name);
+        let mut attempt = 0;
+        loop {
+            match self
+                .send(t, Method::POST, &path, Some(json!({ "Do": m })))
+                .await
+            {
+                Ok(_) => return Ok(()),
+                Err(e) if attempt < 6 && e.to_string().contains("try again later") => {
+                    attempt += 1;
+                    tokio::time::sleep(std::time::Duration::from_millis(500 * attempt)).await;
+                }
+                Err(e) => return Err(e),
+            }
+        }
     }
 
     async fn user_repos(&self, a: &Account, token: &str) -> Result<Vec<RemoteRepoSummary>> {
