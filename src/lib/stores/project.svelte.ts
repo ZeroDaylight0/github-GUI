@@ -1,6 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
 import { api, isTauri, type CloneOptions, type GitProgress, type RepoInfo, type Status } from "$lib/api";
+import { safety } from "$lib/stores/safety.svelte";
 import { settings } from "$lib/stores/settings.svelte";
 import { toasts } from "$lib/stores/toasts.svelte";
 import { i18n } from "$lib/i18n/index.svelte";
@@ -123,6 +124,7 @@ class Project {
 
   async pull() {
     if (!this.repo?.isRepo || this.syncing) return;
+    if (!(await safety.allow(this.repo.path, { kind: "pull" })) || this.syncing) return;
     this.syncing = "pull";
     try {
       const r = await api.repoPull(this.repo.path, settings.pullMode);
@@ -139,6 +141,7 @@ class Project {
 
   async push(force = false) {
     if (!this.repo?.isRepo || this.syncing) return;
+    if (force && !(await safety.allow(this.repo.path, { kind: "forcePush" }))) return;
     this.syncing = "push";
     try {
       const r = await api.repoPush(this.repo.path, force, true);

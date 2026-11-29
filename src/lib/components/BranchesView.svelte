@@ -3,6 +3,7 @@
   import { tip } from "$lib/tooltip";
   import { api, type Branch } from "$lib/api";
   import { i18n, fmt } from "$lib/i18n/index.svelte";
+  import { safety } from "$lib/stores/safety.svelte";
   import { project } from "$lib/stores/project.svelte";
   import Icon from "./Icon.svelte";
   import { settings } from "$lib/stores/settings.svelte";
@@ -53,10 +54,13 @@
       name = "";
     });
 
-  const checkout = (b: Branch) => act(() => api.branchCheckout(project.repo!.path, b.name));
+  const checkout = async (b: Branch) => {
+    if (await safety.allow(project.repo!.path, { kind: "checkout", target: b.name })) await act(() => api.branchCheckout(project.repo!.path, b.name));
+  };
   const h = $derived(i18n.t.hub);
-  const merge = (b: Branch) =>
-    act(async () => {
+  const merge = async (b: Branch) => {
+    if (!(await safety.allow(project.repo!.path, { kind: "merge", source: b.name }))) return;
+    await act(async () => {
       try {
         await api.branchMerge(project.repo!.path, b.name, false);
         toasts.ok(fmt(h.mergedInto, { name: b.name }));
@@ -65,8 +69,11 @@
         toasts.error(h.mergeConflict, e);
       }
     });
-  const rebase = (b: Branch) =>
-    act(async () => {
+  };
+
+  const rebase = async (b: Branch) => {
+    if (!(await safety.allow(project.repo!.path, { kind: "rebase", onto: b.name }))) return;
+    await act(async () => {
       try {
         await api.branchRebase(project.repo!.path, b.name);
         toasts.ok(fmt(h.rebasedOnto, { name: b.name }));
@@ -75,13 +82,15 @@
         toasts.error(h.mergeConflict, e);
       }
     });
+  };
 
-  function remove(b: Branch) {
+  async function remove(b: Branch) {
     if (settings.confirmDangerous && confirming !== b.name && forceFor !== b.name) {
       confirming = b.name;
       return;
     }
     const force = forceFor === b.name;
+    if (force && !(await safety.allow(project.repo!.path, { kind: "deleteBranch", name: b.name }))) return;
     act(async () => {
       try {
         await api.branchDelete(project.repo!.path, b.name, force);

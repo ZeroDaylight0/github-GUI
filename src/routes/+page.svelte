@@ -9,6 +9,7 @@
   import { ui } from "$lib/stores/ui.svelte";
   import { shortcuts } from "$lib/stores/shortcuts.svelte";
   import { onFolderDrop, pickFolder } from "$lib/folders";
+  import SafetyDialog from "$lib/components/stage/SafetyDialog.svelte";
   import ToolView from "$lib/components/ToolView.svelte";
   import { api, type ToolRequest } from "$lib/api";
 
@@ -66,6 +67,7 @@
     {/key}
   {/if}
   <StatusBar />
+  <SafetyDialog />
 </div>
 
 <style>

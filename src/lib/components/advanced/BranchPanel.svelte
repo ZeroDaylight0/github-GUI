@@ -2,6 +2,7 @@
   import { slide } from "svelte/transition";
   import { api, type Branch, type Stash } from "$lib/api";
   import { i18n } from "$lib/i18n/index.svelte";
+  import { safety } from "$lib/stores/safety.svelte";
   import { project } from "$lib/stores/project.svelte";
   import Icon from "../Icon.svelte";
   import { tip } from "$lib/tooltip";
@@ -54,7 +55,9 @@
     }
   }
 
-  const checkout = (b: Branch) => !b.current && run(() => api.branchCheckout(project.repo!.path, b.name));
+  const checkout = async (b: Branch) => {
+    if (!b.current && (await safety.allow(project.repo!.path, { kind: "checkout", target: b.name }))) await run(() => api.branchCheckout(project.repo!.path, b.name));
+  };
 
   function create() {
     const n = name.trim();

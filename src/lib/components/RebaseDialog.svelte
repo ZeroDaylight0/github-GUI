@@ -3,6 +3,7 @@
   import { flip } from "svelte/animate";
   import { api, type RebaseCommit, type RebaseStep } from "$lib/api";
   import { i18n } from "$lib/i18n/index.svelte";
+  import { safety } from "$lib/stores/safety.svelte";
   import { project } from "$lib/stores/project.svelte";
   import { toasts } from "$lib/stores/toasts.svelte";
   import Icon from "./Icon.svelte";
@@ -56,6 +57,7 @@
     error = null;
     try {
       const steps: RebaseStep[] = rows.map((r) => ({ action: r.action, oid: r.oid, message: r.action === "reword" ? r.message : undefined }));
+      if (!(await safety.allow(project.repo!.path, { kind: "rebase", onto: base }))) return;
       await api.rebaseRun(project.repo!.path, base, steps);
       toasts.ok(t.rbDone);
       await project.refresh();
