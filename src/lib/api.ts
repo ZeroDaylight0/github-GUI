@@ -207,6 +207,7 @@ export interface PullDetail {
 
 export interface NetConfig {
   proxy?: string;
+  proxyAuth?: string;
   caFile?: string;
   offline: boolean;
 }

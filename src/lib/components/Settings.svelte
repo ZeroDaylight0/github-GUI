@@ -25,7 +25,7 @@
   import { applyNetwork, checkForUpdate, exportDiagnostics } from "$lib/system";
 
   let netError = $state<string | null>(null);
-  async function setNet(key: "proxy" | "caFile" | "offline", value: string | boolean) {
+  async function setNet(key: "proxy" | "proxyAuth" | "caFile" | "offline", value: string | boolean) {
     settings.update(key, value as never);
     netError = await applyNetwork();
   }
@@ -479,6 +479,14 @@
           </Row>
           <Row label={h.proxy} hint={lockedNote("proxy") ?? h.proxyHint}>
             <input class="text mono" value={settings.proxy} placeholder="http://proxy.company.com:3128" aria-label={h.proxy} disabled={settings.locked.includes("proxy")} onchange={(e) => setNet("proxy", (e.currentTarget as HTMLInputElement).value.trim())} />
+          </Row>
+          <Row label={h.proxyAuth} hint={lockedNote("proxyAuth") ?? h.proxyAuthHint}>
+            <select class="text" value={settings.proxyAuth} aria-label={h.proxyAuth} disabled={settings.locked.includes("proxyAuth") || !settings.proxy} onchange={(e) => setNet("proxyAuth", (e.currentTarget as HTMLSelectElement).value)}>
+              <option value="">{h.proxyAuthAuto}</option>
+              <option value="basic">{h.proxyAuthBasic}</option>
+              <option value="ntlm">NTLM</option>
+              <option value="negotiate">Kerberos (Negotiate)</option>
+            </select>
           </Row>
           <Row label={h.caFile} hint={lockedNote("caFile") ?? h.caFileHint}>
             <input class="text mono" value={settings.caFile} placeholder="C:\certs\company-root.pem" aria-label={h.caFile} disabled={settings.locked.includes("caFile")} onchange={(e) => setNet("caFile", (e.currentTarget as HTMLInputElement).value.trim())} />

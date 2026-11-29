@@ -24,9 +24,8 @@ fn server() -> Option<Server> {
     // reqwest trusts the server through Grafit's own root-certificate setting, git through
     // the usual variable, exactly as a company with its own CA would set things up.
     net_configure(NetConfig {
-        proxy: None,
         ca_file: Some(ca.clone()),
-        offline: false,
+        ..Default::default()
     })
     .unwrap();
     // SAFETY: tests in this file run sequentially, before any thread reads the variable.
