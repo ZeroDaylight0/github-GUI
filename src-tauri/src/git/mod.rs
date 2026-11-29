@@ -1,4 +1,5 @@
 pub mod advanced;
+pub mod bisect;
 pub mod branches;
 pub mod cmdlog;
 pub mod commit;
@@ -12,6 +13,7 @@ pub mod repo;
 pub mod runner;
 pub mod safety;
 pub mod scale;
+pub mod shell;
 pub mod stash;
 pub mod status;
 pub mod sync;
