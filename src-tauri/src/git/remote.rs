@@ -14,12 +14,6 @@ pub struct RemoteRepo {
     pub https: bool,
 }
 
-impl RemoteRepo {
-    pub fn web_url(&self) -> String {
-        format!("https://{}/{}/{}", self.host, self.owner, self.name)
-    }
-}
-
 /// Parses `https://host/owner/repo(.git)`, `git@host:owner/repo.git` and
 /// `ssh://git@host[:port]/owner/repo.git`.
 pub fn parse(url: &str) -> Option<RemoteRepo> {
@@ -71,7 +65,6 @@ mod tests {
             (r.host.as_str(), r.owner.as_str(), r.name.as_str(), r.https),
             ("github.com", "acme", "shop-api", true)
         );
-        assert_eq!(r.web_url(), "https://github.com/acme/shop-api");
 
         let r = parse("git@github.com:acme/shop-api.git").unwrap();
         assert_eq!((r.owner.as_str(), r.https), ("acme", false));

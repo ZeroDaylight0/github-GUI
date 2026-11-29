@@ -265,7 +265,7 @@ export interface CommandEntry {
   error: string | null;
 }
 
-export type Provider = "github" | "gitlab" | "gitea";
+export type Provider = "github" | "gitlab" | "gitea" | "bitbucket" | "azure";
 
 export interface Account {
   id: string;
@@ -308,6 +308,8 @@ export interface HostedRepo {
   name: string;
   webUrl: string;
   account: string | null;
+  /** What the service offers; the UI hides the rest. */
+  features: { issues: boolean; ci: boolean; releases: boolean; sshKeys: boolean };
 }
 
 export interface Label {
@@ -350,6 +352,13 @@ export interface WorkflowRun {
   sha: string;
   createdAt: string;
   url: string;
+}
+
+export interface RunJob {
+  id: number;
+  name: string;
+  status: string;
+  conclusion: string | null;
 }
 
 export interface Release {
@@ -455,6 +464,8 @@ const real = {
   hostingPulls: (path: string, filter: string) => invoke<PullRequest[]>("hosting_pulls", { path, filter }),
   hostingIssues: (path: string, filter: string) => invoke<Issue[]>("hosting_issues", { path, filter }),
   hostingRuns: (path: string) => invoke<WorkflowRun[]>("hosting_runs", { path }),
+  hostingRunJobs: (path: string, run: number) => invoke<RunJob[]>("hosting_run_jobs", { path, run }),
+  hostingJobLog: (path: string, run: number, job: number) => invoke<string>("hosting_job_log", { path, run, job }),
   hostingReleases: (path: string) => invoke<Release[]>("hosting_releases", { path }),
   hostingCreatePull: (path: string, pull: NewPull) => invoke<string>("hosting_create_pull", { path, pull }),
   hostingUserRepos: (accountId: string) => invoke<RemoteRepoSummary[]>("hosting_user_repos", { accountId }),

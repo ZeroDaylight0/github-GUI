@@ -17,7 +17,8 @@ Grafit is a [Tauri 2](https://tauri.app) app: a Rust core that runs git and talk
 │                (hunks, conflicts, rebase, blame, worktrees, LFS, …), remote   │
 │ accounts.rs    accounts and tokens in the OS keychain, device flow            │
 │ oauth.rs       "Sign in with GitHub" in the browser (code flow + PKCE)        │
-│ hosting.rs     GitHub, GitHub Enterprise, GitLab, Gitea APIs                  │
+│ hosting/       one `Forge` trait, one module per service: github, gitlab,     │
+│                gitea (Forgejo), bitbucket (Data Center), azure (DevOps Server)│
 │ net.rs         proxy, root certificate, offline mode                          │
 │ system.rs      editors, terminal, SSH keys, admin policy file                 │
 │ watcher.rs     file system watching, debounced refresh                        │
@@ -30,6 +31,7 @@ Grafit is a [Tauri 2](https://tauri.app) app: a Rust core that runs git and talk
 
 - **Real git, never a reimplementation.** Grafit runs the git you have installed, so config, hooks, credential helpers, LFS and signing behave exactly as on the command line. Every call goes through `git/runner.rs` and shows up in the command log with its timing.
 - **Secrets stay out of arguments and the environment.** Grafit is git's credential helper for the one host a command talks to (`git/credentials.rs`); git's environment holds only a short-lived ticket. See [SECURITY.md](SECURITY.md).
+- **One trait per hosting service.** `hosting/mod.rs` defines `Forge` (pull requests, reviews, issues, CI runs and logs, releases, repositories, SSH keys) and the Tauri commands that dispatch to it. A service that lacks a feature keeps the default method, which says so, and reports it in `Features` so the UI can hide it. Adding a service is one new module.
 - **The interface never waits on git.** Commands run on blocking worker threads; the file watcher coalesces bursts of changes into one refresh.
 - **One design system.** All colors, radii and timings are CSS variables (`lib/styles/tokens.css`). Appearance settings, Liquid Glass and high contrast only override those variables.
 - **Demo backend.** `lib/mock.ts` implements the same API with sample data. It powers `npm run dev`, the web demo on GitHub Pages, screenshots and the end-to-end tests.

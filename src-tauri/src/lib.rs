@@ -83,6 +83,8 @@ pub fn run() {
             hosting::hosting_pulls,
             hosting::hosting_issues,
             hosting::hosting_runs,
+            hosting::hosting_run_jobs,
+            hosting::hosting_job_log,
             hosting::hosting_releases,
             hosting::hosting_create_pull,
             hosting::hosting_user_repos,

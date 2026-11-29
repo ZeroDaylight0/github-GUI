@@ -38,6 +38,7 @@ import type {
   SyncResult,
   Tag,
   WorkflowRun,
+  RunJob,
   CommandEntry,
   Stash,
   Branch,
@@ -308,6 +309,7 @@ export const mock = {
     name: "shop-api",
     webUrl: "https://github.com/acme/shop-api",
     account: accounts[0]?.login ?? null,
+    features: { issues: true, ci: true, releases: true, sshKeys: true },
   }),
   hostingPulls: async (_p: string, filter: string): Promise<PullRequest[]> => {
     await wait(300);
@@ -334,6 +336,29 @@ export const mock = {
       { id: 2, name: "CI", title: "release: 1.4.0", branch: "main", event: "push", status: "completed", conclusion: "success", sha: "9be0d17", createdAt: iso(10_800), url: "https://github.com/acme/shop-api/actions" },
       { id: 1, name: "Deploy", title: "Merge pull request #41", branch: "main", event: "push", status: "completed", conclusion: "failure", sha: "bb7d3e1", createdAt: iso(14_400), url: "https://github.com/acme/shop-api/actions" },
     ];
+  },
+  hostingRunJobs: async (_p: string, run: number): Promise<RunJob[]> => {
+    await wait(200);
+    const failed = run === 1;
+    return [
+      { id: run * 10 + 1, name: "build (ubuntu-latest)", status: "completed", conclusion: "success" },
+      { id: run * 10 + 2, name: "test (ubuntu-latest)", status: run === 3 ? "in_progress" : "completed", conclusion: run === 3 ? null : failed ? "failure" : "success" },
+    ];
+  },
+  hostingJobLog: async (_p: string, _run: number, job: number): Promise<string> => {
+    await wait(200);
+    const failed = job === 12;
+    return [
+      "2026-11-28T10:00:01Z ##[group]Run actions/checkout@v5",
+      "2026-11-28T10:00:02Z Syncing repository: acme/shop-api",
+      "2026-11-28T10:00:03Z ##[endgroup]",
+      "2026-11-28T10:00:04Z > npm ci",
+      "2026-11-28T10:00:19Z added 412 packages in 15s",
+      "2026-11-28T10:00:20Z > npm test",
+      failed ? "2026-11-28T10:00:31Z FAIL src/routes/orders.test.ts" : "2026-11-28T10:00:31Z PASS src/routes/orders.test.ts",
+      failed ? "2026-11-28T10:00:31Z   ✕ applies the discount to the cart total (12 ms)" : "2026-11-28T10:00:31Z   ✓ applies the discount to the cart total (12 ms)",
+      failed ? "2026-11-28T10:00:32Z ##[error]Process completed with exit code 1." : "2026-11-28T10:00:32Z Tests: 48 passed, 48 total",
+    ].join("\n");
   },
   hostingReleases: async (): Promise<Release[]> => [
     { tag: "v1.4.0", name: "1.4.0", draft: false, prerelease: false, publishedAt: iso(10_800), url: "https://github.com/acme/shop-api/releases/tag/v1.4.0", assets: 3, downloads: 184 },

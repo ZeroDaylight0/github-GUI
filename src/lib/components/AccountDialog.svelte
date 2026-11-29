@@ -80,7 +80,8 @@
 
   function setProvider(p: Provider) {
     provider = p;
-    host = p === "github" ? "github.com" : p === "gitlab" ? "gitlab.com" : "codeberg.org";
+    const hosts: Record<Provider, string> = { github: "github.com", gitlab: "gitlab.com", gitea: "codeberg.org", bitbucket: "", azure: "dev.azure.com" };
+    host = hosts[p];
   }
 
   async function startBrowser() {
@@ -215,13 +216,13 @@
     {:else}
       <form class="form" onsubmit={addToken}>
         <div class="providers" role="radiogroup" aria-label={t.provider}>
-          {#each [["github", "GitHub"], ["gitlab", "GitLab"], ["gitea", "Gitea / Forgejo"]] as [id, label] (id)}
+          {#each [["github", "GitHub"], ["gitlab", "GitLab"], ["gitea", "Gitea / Forgejo"], ["bitbucket", "Bitbucket DC"], ["azure", "Azure DevOps"]] as [id, label] (id)}
             <button type="button" role="radio" aria-checked={provider === id} class:on={provider === id} onclick={() => setProvider(id as Provider)}>{label}</button>
           {/each}
         </div>
         <label class="field">
           {t.server}
-          <input bind:value={host} placeholder="github.com" />
+          <input bind:value={host} placeholder={provider === "bitbucket" ? "bitbucket.company.com" : provider === "azure" ? "tfs.company.com" : "github.com"} />
           <span class="hint">{t.serverHint}</span>
         </label>
         <label class="field">
@@ -289,6 +290,7 @@
   .tabs,
   .providers {
     display: flex;
+    flex-wrap: wrap;
     gap: 4px;
     padding: 3px;
     border-radius: var(--radius-md);
@@ -298,7 +300,7 @@
 
   .tabs button,
   .providers button {
-    flex: 1;
+    flex: 1 1 auto;
     display: inline-flex;
     align-items: center;
     justify-content: center;

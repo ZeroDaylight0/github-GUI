@@ -10,8 +10,10 @@
   import Icon, { type IconName } from "./Icon.svelte";
   import NewPullDialog from "./NewPullDialog.svelte";
   import PullDialog from "./PullDialog.svelte";
+  import RunLogDialog from "./RunLogDialog.svelte";
 
   let openPull = $state<number | null>(null);
+  let openRun = $state<WorkflowRun | null>(null);
 
   let { kind }: { kind: "prs" | "issues" | "actions" | "releases" } = $props();
   const t = $derived(i18n.t.hub);
@@ -38,6 +40,13 @@
     error = null;
     try {
       repo = await api.hostingRepo(path);
+      const f = repo.features;
+      const missing = (kind === "issues" && !f.issues) || (kind === "actions" && !f.ci) || (kind === "releases" && !f.releases);
+      if (missing) {
+        error = fmt(t.notOnProvider, { name: titles[kind], provider: providerName[repo.provider] });
+        if (kind === "releases") tags = await api.repoTags(path).catch(() => []);
+        return;
+      }
       if (kind === "prs") pulls = await api.hostingPulls(path, filter);
       else if (kind === "issues") issues = await api.hostingIssues(path, filter);
       else if (kind === "actions") runs = await api.hostingRuns(path);
@@ -101,11 +110,16 @@
     if (ok) tags = await api.repoTags(path);
   }
 
+  const providerName = { github: "GitHub", gitlab: "GitLab", gitea: "Gitea", bitbucket: "Bitbucket", azure: "Azure DevOps" } as const;
   const titles = $derived({ prs: i18n.t.advanced.prs, issues: i18n.t.advanced.issues, actions: i18n.t.advanced.actions, releases: i18n.t.advanced.releases });
 </script>
 
 {#if newPull && repo}
   <NewPullDialog head={branch} onclose={() => (newPull = false)} oncreated={() => ((newPull = false), load())} />
+{/if}
+
+{#if openRun}
+  <RunLogDialog run={openRun} onclose={() => (openRun = null)} />
 {/if}
 
 {#if openPull !== null}
@@ -183,7 +197,7 @@
     {:else if kind === "actions"}
       {#each runs as r (r.id)}
         {@const st = runIcon(r)}
-        <button class="item" onclick={() => openExternal(r.url)}>
+        <button class="item" onclick={() => (openRun = r)} use:tip={t.runLogsHint}>
           <span class="run {st.cls}" use:tip={st.label}><Icon name={st.icon} size={14} stroke={2} /></span>
           <span class="main">
             <span class="title">{r.title}</span>
