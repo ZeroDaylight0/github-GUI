@@ -67,7 +67,8 @@
       "deb": { "depends": ["git"] }
     },
     "windows": {
-      "nsis": { "installMode": "currentUser" }
+      "nsis": { "installMode": "currentUser" },
+      "wix": { "upgradeCode": "B8D9EEAA-E7FC-4C7E-8451-F0691B95285B", "language": "en-US" }
     },
     "icon": [
       "icons/32x32.png",
