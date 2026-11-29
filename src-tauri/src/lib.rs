@@ -12,6 +12,20 @@ mod watcher;
 
 use tauri::Emitter;
 
+pub use git::credentials::ARG as CREDENTIAL_HELPER_ARG;
+
+/// Runs as git's credential helper (see `git::credentials`); returns the exit code.
+pub fn credential_helper(action: Option<&str>) -> i32 {
+    git::credentials::helper_main(action)
+}
+
+/// Pieces integration tests drive directly.
+#[doc(hidden)]
+pub mod testing {
+    pub use crate::git::credentials::{GitEnv, set_helper_exe};
+    pub use crate::git::sync;
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()

@@ -11,6 +11,7 @@ use tauri::State;
 
 use crate::accounts::{self, Account, Accounts, Provider};
 use crate::error::{Error, Result};
+use crate::git::credentials::{self, GitEnv};
 use crate::git::{remote, repo, sync};
 
 #[derive(Debug, Clone, Serialize)]
@@ -642,8 +643,13 @@ pub async fn hosting_publish(
     if clone_url.is_empty() {
         return Err(Error::Other("The server did not return a clone URL".into()));
     }
-    let envs = sync::auth_env(&a.host, &a.login, &token);
     let p = path.clone();
+    let envs = GitEnv::new(crate::net::git_env()).with_credentials(
+        &a.host,
+        &a.login,
+        &token,
+        credentials::uses_for(&p),
+    );
     tauri::async_runtime::spawn_blocking(move || -> Result<()> {
         let has_origin = repo::remotes(&p)?.iter().any(|r| r.name == "origin");
         if has_origin {
@@ -1203,9 +1209,9 @@ pub async fn hosting_add_ssh_key(
 }
 
 /// Credentials for git network commands in `path`, from the account matching its remote host.
-pub fn git_env(state: &Accounts, path: &Path) -> Vec<(String, String)> {
+pub fn git_env(state: &Accounts, path: &Path) -> GitEnv {
     let Ok(remotes) = repo::remotes(path) else {
-        return Vec::new();
+        return GitEnv::default();
     };
     let chosen = sync::current_remote(path).ok().flatten();
     let Some(url) = remotes
@@ -1214,28 +1220,29 @@ pub fn git_env(state: &Accounts, path: &Path) -> Vec<(String, String)> {
         .or(remotes.first())
         .map(|r| r.url.clone())
     else {
-        return crate::net::git_env();
+        return GitEnv::new(crate::net::git_env());
     };
-    env_for_url(state, &url)
+    with_auth(state, &url, credentials::uses_for(path))
 }
 
-pub fn env_for_url(state: &Accounts, url: &str) -> Vec<(String, String)> {
-    let mut env = crate::net::git_env();
-    env.extend(auth_for_url(state, url));
-    env
+/// Credentials for cloning `url`. A clone may run LFS filters and submodules, so it gets
+/// a few more requests than a plain fetch.
+pub fn env_for_url(state: &Accounts, url: &str) -> GitEnv {
+    with_auth(state, url, 8)
 }
 
-fn auth_for_url(state: &Accounts, url: &str) -> Vec<(String, String)> {
+fn with_auth(state: &Accounts, url: &str, uses: u32) -> GitEnv {
+    let env = GitEnv::new(crate::net::git_env());
     let Some(parsed) = remote::parse(url).filter(|p| p.https) else {
-        return Vec::new();
+        return env;
     };
     let list = state.0.lock().map(|l| l.clone()).unwrap_or_default();
     let Some(account) = account_for(&list, &parsed.host) else {
-        return Vec::new();
+        return env;
     };
     match accounts::token(&account.id) {
-        Ok(token) => sync::auth_env(&parsed.host, &account.login, &token),
-        Err(_) => Vec::new(),
+        Ok(token) => env.with_credentials(&parsed.host, &account.login, &token, uses),
+        Err(_) => env,
     }
 }
 

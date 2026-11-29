@@ -29,7 +29,7 @@ Grafit is a [Tauri 2](https://tauri.app) app: a Rust core that runs git and talk
 ## Principles
 
 - **Real git, never a reimplementation.** Grafit runs the git you have installed, so config, hooks, credential helpers, LFS and signing behave exactly as on the command line. Every call goes through `git/runner.rs` and shows up in the command log with its timing.
-- **Secrets stay out of arguments.** Tokens reach git through `GIT_CONFIG_*` environment variables scoped to one host. See [SECURITY.md](SECURITY.md).
+- **Secrets stay out of arguments and the environment.** Grafit is git's credential helper for the one host a command talks to (`git/credentials.rs`); git's environment holds only a short-lived ticket. See [SECURITY.md](SECURITY.md).
 - **The interface never waits on git.** Commands run on blocking worker threads; the file watcher coalesces bursts of changes into one refresh.
 - **One design system.** All colors, radii and timings are CSS variables (`lib/styles/tokens.css`). Appearance settings, Liquid Glass and high contrast only override those variables.
 - **Demo backend.** `lib/mock.ts` implements the same API with sample data. It powers `npm run dev`, the web demo on GitHub Pages, screenshots and the end-to-end tests.
