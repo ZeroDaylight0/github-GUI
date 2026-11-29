@@ -1,5 +1,5 @@
-//! Fetch, pull and push. Credentials come in as environment variables built by
-//! [`auth_env`], so a token never appears on the command line or in the command log.
+//! Fetch, pull and push. Credentials come in through [`super::credentials::GitEnv`], so a
+//! token never appears on the command line, in git's environment or in the command log.
 
 use std::path::Path;
 
@@ -7,26 +7,6 @@ use serde::{Deserialize, Serialize};
 
 use super::runner::{run, run_env, run_raw};
 use crate::error::{Error, Result};
-
-/// Git config passed through `GIT_CONFIG_*`: disables other credential helpers for this
-/// call and sends the token as a Basic auth header to `host` only.
-pub fn auth_env(host: &str, login: &str, token: &str) -> Vec<(String, String)> {
-    use base64::Engine;
-    let basic = base64::engine::general_purpose::STANDARD.encode(format!("{login}:{token}"));
-    vec![
-        ("GIT_CONFIG_COUNT".into(), "2".into()),
-        ("GIT_CONFIG_KEY_0".into(), "credential.helper".into()),
-        ("GIT_CONFIG_VALUE_0".into(), String::new()),
-        (
-            "GIT_CONFIG_KEY_1".into(),
-            format!("http.https://{host}/.extraheader"),
-        ),
-        (
-            "GIT_CONFIG_VALUE_1".into(),
-            format!("AUTHORIZATION: basic {basic}"),
-        ),
-    ]
-}
 
 #[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -126,15 +106,45 @@ pub fn fetch(repo: &Path, envs: &[(String, String)]) -> Result<SyncResult> {
     summary(out)
 }
 
+/// Fetches with credentials, then merges or rebases without them.
+///
+/// `git pull` would run `post-merge`, `post-checkout` and `post-rewrite` hooks while the
+/// credentials are still live; splitting the two steps keeps them out of those hooks.
+/// Only a repository using Git LFS keeps them for the second step, because its checkout
+/// filter downloads files from the LFS server.
 pub fn pull(repo: &Path, mode: PullMode, envs: &[(String, String)]) -> Result<SyncResult> {
-    need_remote(repo)?;
-    let flag = match mode {
-        PullMode::FfOnly => "--ff-only",
-        PullMode::Merge => "--no-rebase",
-        PullMode::Rebase => "--rebase",
+    let remote = need_remote(repo)?;
+    let has_upstream = run_raw(repo, &["rev-parse", "--abbrev-ref", "@{u}"])?
+        .status
+        .success();
+    if !has_upstream {
+        return Err(Error::Other(
+            "This branch is not published yet, so there is nothing to pull. Push it first.".into(),
+        ));
+    }
+    let fetched = summary(super::runner::run_raw_env(
+        repo,
+        &["fetch", "--prune", &remote],
+        envs,
+    )?)?;
+    let args: &[&str] = match mode {
+        PullMode::FfOnly => &["merge", "--ff-only", "@{u}"],
+        PullMode::Merge => &["merge", "--no-edit", "@{u}"],
+        // No upstream argument: git then uses the fork point, exactly as `pull --rebase`.
+        PullMode::Rebase => &["rebase"],
     };
-    let out = super::runner::run_raw_env(repo, &["pull", flag], envs)?;
-    summary(out)
+    let step_env = if super::credentials::uses_lfs(repo) {
+        envs.to_vec()
+    } else {
+        super::credentials::without_credentials(envs)
+    };
+    let merged = summary(super::runner::run_raw_env(repo, args, &step_env)?)?;
+    let output = [fetched.output, merged.output]
+        .into_iter()
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n");
+    Ok(SyncResult { output })
 }
 
 pub fn push(
@@ -217,17 +227,46 @@ mod tests {
     }
 
     #[test]
-    fn auth_env_scopes_header_to_host() {
-        let env = auth_env("github.com", "me", "secret");
-        assert!(
-            env.iter().any(
-                |(k, v)| k == "GIT_CONFIG_KEY_1" && v == "http.https://github.com/.extraheader"
-            )
-        );
-        assert!(
-            env.iter().all(|(_, v)| !v.contains("secret")),
-            "token is base64-encoded, never raw"
-        );
+    fn pull_merges_or_rebases_diverged_branches() {
+        let server = tempfile::tempdir().unwrap();
+        run(server.path(), &["init", "-q", "--bare", "-b", "main"]).unwrap();
+        let url = server.path().to_string_lossy().to_string();
+        let a = tempfile::tempdir().unwrap();
+        init(a.path());
+        run(a.path(), &["remote", "add", "origin", &url]).unwrap();
+        fs::write(a.path().join("a"), "1").unwrap();
+        run(a.path(), &["add", "."]).unwrap();
+        run(a.path(), &["commit", "-q", "-m", "base"]).unwrap();
+        push(a.path(), false, false, &[]).unwrap();
+
+        for mode in [PullMode::Merge, PullMode::Rebase] {
+            let b = tempfile::tempdir().unwrap();
+            run(b.path(), &["clone", "-q", &url, "."]).unwrap();
+            init(b.path());
+            fs::write(a.path().join("a"), format!("{mode:?}")).unwrap();
+            run(a.path(), &["commit", "-q", "-am", "remote side"]).unwrap();
+            push(a.path(), false, false, &[]).unwrap();
+            fs::write(b.path().join("b"), "local").unwrap();
+            run(b.path(), &["add", "."]).unwrap();
+            run(b.path(), &["commit", "-q", "-m", "local side"]).unwrap();
+
+            assert!(pull(b.path(), PullMode::FfOnly, &[]).is_err(), "diverged");
+            pull(b.path(), mode, &[]).unwrap();
+            let log = run(b.path(), &["log", "--format=%s"]).unwrap();
+            assert!(log.contains("remote side") && log.contains("local side"));
+            let merges = run(b.path(), &["rev-list", "--merges", "--count", "HEAD"]).unwrap();
+            let expected = if mode == PullMode::Merge { "1" } else { "0" };
+            assert_eq!(merges.trim(), expected, "{mode:?}");
+        }
+    }
+
+    #[test]
+    fn pull_without_upstream_explains() {
+        let a = tempfile::tempdir().unwrap();
+        init(a.path());
+        run(a.path(), &["remote", "add", "origin", "/nowhere"]).unwrap();
+        let e = pull(a.path(), PullMode::FfOnly, &[]).unwrap_err();
+        assert!(e.to_string().contains("not published"));
     }
 
     #[test]
