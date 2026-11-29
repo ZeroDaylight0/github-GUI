@@ -349,8 +349,9 @@ export const mock = {
     return { state: "done", account };
   },
 
-  repoFetch: async (): Promise<SyncResult> => {
+  repoFetch: async (path?: string): Promise<SyncResult> => {
     await wait(600);
+    if (path?.includes("offline")) throw new Error("Could not resolve host: git.example.com");
     return { output: "From github.com:acme/shop-api\n   9be0d17..c51e2aa  main -> origin/main" };
   },
   repoPull: async (_p: string, _mode: PullMode): Promise<SyncResult> => {

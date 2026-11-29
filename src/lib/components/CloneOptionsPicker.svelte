@@ -28,6 +28,7 @@
 <script lang="ts">
   import { i18n } from "$lib/i18n/index.svelte";
   import { tip } from "$lib/tooltip";
+  import Icon from "./Icon.svelte";
 
   let { value = $bindable(), disabled = false }: { value: CloneChoice; disabled?: boolean } = $props();
   const t = $derived(i18n.t.hub);
@@ -35,7 +36,7 @@
 </script>
 
 <details class="opts">
-  <summary>{t.cloneOptions}{#if count}<span class="n">{count}</span>{/if}</summary>
+  <summary><span class="chev"><Icon name="chevronRight" size={12} /></span>{t.cloneOptions}{#if count}<span class="n">{count}</span>{/if}</summary>
   <p class="hint">{t.cloneOptionsHint}</p>
   <label class="check-row" use:tip={t.clonePartialHint}><input type="checkbox" bind:checked={value.partial} {disabled} />{t.clonePartial}</label>
   {#if value.partial}
@@ -77,6 +78,19 @@
     color: var(--accent-text);
     font-size: 11px;
     text-align: center;
+  }
+
+  summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .chev {
+    display: inline-flex;
+    transition: transform var(--dur-fast, 0.15s);
+  }
+
+  .opts[open] .chev {
+    transform: rotate(90deg);
   }
 
   .opts[open] summary {

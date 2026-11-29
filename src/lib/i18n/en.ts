@@ -272,6 +272,9 @@ export const en: Dictionary = {
     push: "Push",
     goHome: "Start screen",
     aiChat: "Open or close the AI chat",
+    nextTab: "Next repository tab",
+    prevTab: "Previous repository tab",
+    closeTab: "Close the repository tab",
     closeOverlay: "Close settings",
   },
   guide: {

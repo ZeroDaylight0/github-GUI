@@ -574,6 +574,27 @@ export const hubRu = {
   aiRetry: "Повторить",
   aiRegenerate: "Ответить заново",
   aiStopped: "Остановлено",
+
+  tabs: "Открытые репозитории",
+  closeTab: "Закрыть {name}",
+  groups: "Группы",
+  groupsHint: "Репозитории, с которыми вы работаете вместе: открыть вкладками, получить или подтянуть изменения во всех сразу",
+  groupNew: "Новая группа",
+  groupName: "Название группы",
+  groupNamePlaceholder: "Например: Бэкенд-сервисы",
+  groupCreate: "Создать группу",
+  groupRenameHint: "Двойной щелчок, чтобы переименовать",
+  groupCount: "Репозиториев: {n}",
+  groupOpen: "Открыть вкладками",
+  groupOpenHint: "Открыть все репозитории группы во вкладках",
+  groupFetch: "Получить все",
+  groupPull: "Подтянуть все",
+  groupDelete: "Удалить группу {name}",
+  groupRemoveRepo: "Убрать {name} из группы",
+  groupAddRepo: "Добавить репозиторий…",
+  groupsEmpty: "Групп пока нет. Объедините связанные репозитории, чтобы обновлять их одним нажатием.",
+  groupDone: "Готово: обновлено {n}",
+  groupDoneFailed: "Обновлено {ok}, с ошибкой {failed}. Наведите на репозиторий, чтобы увидеть причину",
 } as const;
 
 type Widen<T> = { [K in keyof T]: T[K] extends string ? string : Widen<T[K]> };

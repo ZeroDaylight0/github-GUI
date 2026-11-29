@@ -13,6 +13,7 @@
   import { applyNetwork, checkForUpdate } from "$lib/system";
   import { invoke } from "@tauri-apps/api/core";
   import { settings } from "$lib/stores/settings.svelte";
+  import { workspace } from "$lib/stores/workspace.svelte";
   import { shortcuts } from "$lib/stores/shortcuts.svelte";
   import { ui } from "$lib/stores/ui.svelte";
   import { i18n } from "$lib/i18n/index.svelte";
@@ -41,6 +42,7 @@
 
   onMount(() => {
     settings.init();
+    workspace.init();
     shortcuts.init();
     startup();
     const off = [

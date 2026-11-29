@@ -16,6 +16,9 @@ export type ActionId =
   | "push"
   | "goHome"
   | "aiChat"
+  | "nextTab"
+  | "prevTab"
+  | "closeTab"
   | "closeOverlay";
 
 export const defaultShortcuts: Record<ActionId, string> = {
@@ -36,6 +39,9 @@ export const defaultShortcuts: Record<ActionId, string> = {
   push: "Ctrl+P",
   goHome: "Ctrl+Shift+H",
   aiChat: "Ctrl+L",
+  nextTab: "Ctrl+Tab",
+  prevTab: "Ctrl+Shift+Tab",
+  closeTab: "Ctrl+W",
   closeOverlay: "Escape",
 };
 

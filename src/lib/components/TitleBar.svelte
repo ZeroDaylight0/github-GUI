@@ -9,6 +9,7 @@
   import { project } from "$lib/stores/project.svelte";
   import { accounts, initials } from "$lib/stores/accounts.svelte";
   import { tip } from "$lib/tooltip";
+  import RepoTabs from "./RepoTabs.svelte";
 
   let { breadcrumb }: { breadcrumb?: Snippet } = $props();
 
@@ -64,6 +65,8 @@
       <Icon name="home" size={14} /><span>{i18n.t.hub.home}</span>
     </button>
   {/if}
+
+  <RepoTabs />
 
   {#if breadcrumb}
     <div class="crumbs" data-tauri-drag-region>{@render breadcrumb()}</div>

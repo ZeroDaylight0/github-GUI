@@ -9,6 +9,7 @@
   import { tip } from "$lib/tooltip";
   import AccountList from "./AccountList.svelte";
   import CloneDialog from "./CloneDialog.svelte";
+  import RepoGroups from "./RepoGroups.svelte";
   import CloneOptionsPicker, { emptyChoice, toOptions } from "./CloneOptionsPicker.svelte";
 
   let { dragging = false }: { dragging?: boolean } = $props();
@@ -150,6 +151,8 @@
           <div class="recent-empty">{t.noRecent}</div>
         {/each}
       </section>
+
+      {#if project.recent.length}<RepoGroups />{/if}
     </div>
 
     <aside class="aside">
