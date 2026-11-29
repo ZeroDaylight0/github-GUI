@@ -142,6 +142,62 @@ pub fn open_terminal(path: PathBuf) -> Result<()> {
     }
 }
 
+/// Opens a terminal in `path` that starts `command` and stays open afterwards. Used for
+/// the command-line tool the user chose for a task workspace.
+pub fn terminal_with(path: &Path, command: &str) -> Result<()> {
+    if command.trim().is_empty() || command.contains(['\n', '\0']) {
+        return Err(Error::Other("Enter a single command".into()));
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // A new console of its own; cmd receives the line exactly as typed.
+        const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
+        Command::new("cmd")
+            .raw_arg("/D /S /K")
+            .raw_arg(format!("\"{command}\""))
+            .current_dir(path)
+            .creation_flags(CREATE_NEW_CONSOLE)
+            .spawn()?;
+        Ok(())
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let quoted = path.to_string_lossy().replace('\'', "'\\''");
+        let line = format!("cd '{quoted}' && {command}")
+            .replace('\\', "\\\\")
+            .replace('"', "\\\"");
+        Command::new("osascript")
+            .arg("-e")
+            .arg(format!(
+                "tell application \"Terminal\" to do script \"{line}\""
+            ))
+            .spawn()?;
+        Ok(())
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let line = format!("{command}; exec \"${{SHELL:-sh}}\"");
+        let candidates: [(&str, &str); 5] = [
+            ("x-terminal-emulator", "-e"),
+            ("gnome-terminal", "--"),
+            ("konsole", "-e"),
+            ("xfce4-terminal", "-x"),
+            ("alacritty", "-e"),
+        ];
+        for (bin, flag) in candidates {
+            if which::which(bin).is_ok() {
+                Command::new(bin)
+                    .current_dir(path)
+                    .args([flag, "sh", "-c", &line])
+                    .spawn()?;
+                return Ok(());
+            }
+        }
+        Err(Error::Other("No terminal emulator was found".into()))
+    }
+}
+
 // ---- SSH keys ---------------------------------------------------------------------
 
 #[derive(Debug, Clone, Serialize)]

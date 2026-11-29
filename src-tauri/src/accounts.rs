@@ -51,6 +51,16 @@ pub struct Account {
 #[derive(Default)]
 pub struct Accounts(pub Mutex<Vec<Account>>);
 
+impl Accounts {
+    /// Hosts there is an account for.
+    pub fn hosts(&self) -> Vec<String> {
+        self.0
+            .lock()
+            .map(|list| list.iter().map(|a| a.host.clone()).collect())
+            .unwrap_or_default()
+    }
+}
+
 fn store_path(app: &AppHandle) -> Result<PathBuf> {
     let dir = app
         .path()

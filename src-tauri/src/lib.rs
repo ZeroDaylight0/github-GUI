@@ -12,6 +12,7 @@ mod templates;
 mod tool;
 mod tray;
 mod watcher;
+mod workflows;
 
 use tauri::Emitter;
 
@@ -231,6 +232,29 @@ pub fn run() {
             commands::repo_unshallow,
             watcher::watch_repo,
             watcher::unwatch_repo,
+            workflows::safety_preview,
+            workflows::safety_guard,
+            workflows::safety_points,
+            workflows::safety_save,
+            workflows::safety_restore,
+            workflows::safety_delete,
+            workflows::doctor_run,
+            workflows::doctor_fix,
+            workflows::bisect_state,
+            workflows::bisect_start,
+            workflows::bisect_mark,
+            workflows::bisect_reset,
+            workflows::bisect_test,
+            workflows::command_cancel,
+            workflows::workspace_list,
+            workflows::workspace_create,
+            workflows::workspace_diff,
+            workflows::workspace_take,
+            workflows::workspace_remove,
+            workflows::workspace_test,
+            workflows::workspace_start,
+            workflows::blob_pair,
+            workflows::diff_ignoring_space,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Grafit");
