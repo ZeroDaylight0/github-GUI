@@ -30,7 +30,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 function answer(req: AiChatRequest): string {
   const q = req.messages.at(-1)?.content.toLowerCase() ?? "";
   const branch = /Branch: (\S+)/.exec(req.system ?? "")?.[1] ?? "main";
-  if (q.includes("commit")) {
+  if (q.includes("commit") || q.includes("коммит")) {
     return [
       "Here is a message for the staged changes:",
       "",

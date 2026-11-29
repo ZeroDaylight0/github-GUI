@@ -270,6 +270,7 @@ export const ru = {
     pull: "Pull",
     push: "Push",
     goHome: "Стартовый экран",
+    aiChat: "Открыть или закрыть ИИ-чат",
     closeOverlay: "Закрыть настройки",
   },
   guide: {

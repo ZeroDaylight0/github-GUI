@@ -271,6 +271,7 @@ export const en: Dictionary = {
     pull: "Pull",
     push: "Push",
     goHome: "Start screen",
+    aiChat: "Open or close the AI chat",
     closeOverlay: "Close settings",
   },
   guide: {
