@@ -30,6 +30,20 @@
     previous = p;
   });
 
+  // Tabs pattern: arrows move between tabs, Delete closes one (Ctrl+W works everywhere).
+  function keys(e: KeyboardEvent, i: number) {
+    const n = workspace.tabs.length;
+    const go = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: n - 1 }[e.key];
+    if (go !== undefined) {
+      e.preventDefault();
+      const tabs = (e.currentTarget as HTMLElement).closest(".tabs")?.querySelectorAll<HTMLElement>('[role="tab"]');
+      tabs?.[(go + n) % n]?.focus();
+    } else if (e.key === "Delete") {
+      e.preventDefault();
+      workspace.closeTab(workspace.tabs[i]);
+    }
+  }
+
   function drop(to: number) {
     if (dragging !== null && dragging !== to) workspace.move(dragging, to);
     dragging = null;
@@ -54,15 +68,18 @@
         <button
           role="tab"
           aria-selected={on}
+          tabindex={path === (active ?? workspace.tabs[0]) ? 0 : -1}
           class="label"
           use:tip={path}
           onclick={() => (ui.closeSettings(), workspace.activate(path))}
           onauxclick={(e) => e.button === 1 && workspace.closeTab(path)}
+          onkeydown={(e) => keys(e, i)}
         >
           {#if on && project.loading}<span class="spinner"></span>{:else}<Icon name="folder" size={12} />{/if}
           <span class="name">{workspace.name(path)}</span>
         </button>
-        <button class="x" aria-label={fmt(t.closeTab, { name: workspace.name(path) })} onclick={() => workspace.closeTab(path)}>
+        <!-- Mouse shortcut only: inside a tab list the keyboard closes tabs with Delete. -->
+        <button class="x" tabindex="-1" aria-hidden="true" use:tip={fmt(t.closeTab, { name: workspace.name(path) })} onclick={() => workspace.closeTab(path)}>
           <Icon name="close" size={10} />
         </button>
       </div>

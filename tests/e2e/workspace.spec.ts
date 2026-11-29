@@ -36,7 +36,13 @@ test("repositories open as tabs that switch, reorder and close", async ({ page }
   await page.keyboard.press("Control+Tab");
   await expect(page.getByRole("heading", { name: "billing" })).toBeVisible();
 
-  await page.getByRole("button", { name: "Close billing" }).click();
+  // Keyboard: arrows move between tabs, Delete closes the focused one.
+  await tabs.nth(1).focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(tabs.nth(0)).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(tabs.nth(1)).toBeFocused();
+  await page.keyboard.press("Delete");
   await expect(tabs).toHaveText(["shop-api"]);
   await expect(page.getByRole("heading", { name: "shop-api" })).toBeVisible();
 
