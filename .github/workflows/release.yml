@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing tag to build, e.g. v0.2.0"
+        description: "Tag to build, e.g. v0.4.0; created on the default branch if it does not exist"
         required: true
 
 permissions:
@@ -22,7 +22,22 @@ env:
   GRAFIT_GITHUB_CLIENT_SECRET: ${{ secrets.GRAFIT_GITHUB_CLIENT_SECRET }}
 
 jobs:
+  tag:
+    name: Tag
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Create the tag when a run starts from the button
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          if ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            git tag "$TAG" && git push origin "$TAG"
+          fi
+
   windows:
+    needs: tag
     name: Windows ${{ matrix.arch }}
     runs-on: windows-latest
     strategy:
@@ -71,6 +86,7 @@ jobs:
 
   linux:
     name: Linux x86_64
+    needs: tag
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v5
@@ -113,6 +129,7 @@ jobs:
 
   macos:
     name: macOS universal
+    needs: tag
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v5
