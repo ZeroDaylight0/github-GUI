@@ -3,6 +3,7 @@ pub mod branches;
 pub mod cmdlog;
 pub mod commit;
 pub mod credentials;
+pub mod doctor;
 pub mod files;
 pub mod history;
 pub mod ops;
