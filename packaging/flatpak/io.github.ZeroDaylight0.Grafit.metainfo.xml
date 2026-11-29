@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.ZeroDaylight0.Grafit</id>
+  <name>Grafit</name>
+  <summary>Fast desktop client for Git, GitHub, GitLab and Gitea</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <description>
+    <p>Grafit is a fast desktop client for Git with a simple mode for everyday work and an advanced mode for branches, pull requests, CI and releases. It works with GitHub, GitLab, Gitea, Bitbucket and Azure DevOps.</p>
+  </description>
+  <launchable type="desktop-id">io.github.ZeroDaylight0.Grafit.desktop</launchable>
+  <url type="homepage">https://github.com/ZeroDaylight0/github-GUI</url>
+  <developer id="io.github.ZeroDaylight0">
+    <name>ZeroDaylight0</name>
+  </developer>
+  <content_rating type="oars-1.1" />
+  <releases>
+    <release version="1.0.1" date="2026-11-29" />
+  </releases>
+</component>

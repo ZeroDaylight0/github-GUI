@@ -1,0 +1,73 @@
+name: Linux packages
+
+# Builds the Flatpak and the Snap from the files in packaging/ and checks that both start.
+on:
+  push:
+    branches: [main]
+    paths: ["packaging/flatpak/**", "packaging/snap/**", ".github/workflows/packages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  flatpak:
+    name: Flatpak
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder xvfb dbus-x11
+          # Flatpak's sandbox needs unprivileged user namespaces.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+      - name: Build
+        working-directory: packaging/flatpak
+        run: |
+          git clone --depth 1 https://github.com/flathub/shared-modules.git
+          flatpak-builder --user --install --install-deps-from=flathub --repo=repo --force-clean build io.github.ZeroDaylight0.Grafit.yml
+          flatpak build-bundle repo grafit.flatpak io.github.ZeroDaylight0.Grafit
+      - name: Check that it starts
+        run: |
+          flatpak run --command=git io.github.ZeroDaylight0.Grafit --version
+          xvfb-run -a dbus-run-session -- bash -c '
+            flatpak run io.github.ZeroDaylight0.Grafit > app.log 2>&1 &
+            pid=$!
+            sleep 20
+            if kill -0 $pid; then echo "running after 20 s"; flatpak kill io.github.ZeroDaylight0.Grafit; else cat app.log; exit 1; fi
+          '
+          cat app.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flatpak
+          path: packaging/flatpak/grafit.flatpak
+
+  snap:
+    name: Snap
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build
+        id: build
+        uses: snapcore/action-build@v1
+        with:
+          path: packaging
+      - name: Check that it starts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb dbus-x11
+          sudo snap install --dangerous "${{ steps.build.outputs.snap }}"
+          snap run --shell grafit -c 'git --version'
+          xvfb-run -a dbus-run-session -- bash -c '
+            snap run grafit > app.log 2>&1 &
+            pid=$!
+            sleep 20
+            if kill -0 $pid; then echo "running after 20 s"; kill $pid; else cat app.log; exit 1; fi
+          '
+          cat app.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: snap
+          path: ${{ steps.build.outputs.snap }}

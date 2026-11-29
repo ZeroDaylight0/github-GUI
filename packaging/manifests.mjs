@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Writes the winget, Chocolatey and AUR manifests for one release from its SHA256SUMS file.
+// Writes the winget, Chocolatey, AUR, Flatpak and Snap files for one release from its SHA256SUMS file.
 //
 //   node packaging/manifests.mjs v0.4.0 dist/grafit-v0.4.0-SHA256SUMS.txt [out-dir]
 //
@@ -212,6 +212,133 @@ sha256sums=('${deb.sha.toLowerCase()}')
 package() {
   bsdtar -xOf "${deb.file}" 'data.tar*' | bsdtar -xf - -C "$pkgdir"
 }
+`,
+  );
+}
+
+// ---------- Flatpak and Snap (repackage the .deb) ----------
+const appId = "io.github.ZeroDaylight0.Grafit";
+if (deb) {
+  write(
+    join(out, "flatpak", `${appId}.yml`),
+    `
+# Build: see .github/workflows/packages.yml (needs flathub's shared-modules next to this file).
+app-id: ${appId}
+runtime: org.gnome.Platform
+runtime-version: '48'
+sdk: org.gnome.Sdk
+command: grafit
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  # A git client works on the user's projects wherever they are.
+  - --filesystem=host
+  - --socket=ssh-auth
+  - --talk-name=org.freedesktop.secrets
+  - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.kde.StatusNotifierWatcher
+modules:
+  - shared-modules/libayatana-appindicator/libayatana-appindicator-gtk3.json
+  # The sandbox has no git of its own.
+  - name: git
+    buildsystem: simple
+    build-commands:
+      - make -j$FLATPAK_BUILDER_N_JOBS prefix=/app NO_TCLTK=1 NO_GETTEXT=1 NO_PERL=1 NO_PYTHON=1 all
+      - make prefix=/app NO_TCLTK=1 NO_GETTEXT=1 NO_PERL=1 NO_PYTHON=1 install
+    sources:
+      - type: git
+        url: https://github.com/git/git.git
+        tag: v2.56.1
+        commit: 03b41523c576f26ad34085378717a0c1b287470f
+  - name: grafit
+    buildsystem: simple
+    build-commands:
+      - ar x grafit.deb
+      - tar -xf data.tar.*
+      - install -Dm755 usr/bin/grafit /app/bin/grafit
+      - install -Dm644 usr/share/icons/hicolor/128x128/apps/grafit.png /app/share/icons/hicolor/128x128/apps/${appId}.png
+      - sed -i 's/^Icon=.*/Icon=${appId}/' usr/share/applications/Grafit.desktop
+      - install -Dm644 usr/share/applications/Grafit.desktop /app/share/applications/${appId}.desktop
+      - install -Dm644 ${appId}.metainfo.xml /app/share/metainfo/${appId}.metainfo.xml
+    sources:
+      - type: file
+        url: ${deb.url}
+        sha256: ${deb.sha.toLowerCase()}
+        dest-filename: grafit.deb
+      - type: file
+        path: ${appId}.metainfo.xml
+`,
+  );
+  write(
+    join(out, "flatpak", `${appId}.metainfo.xml`),
+    `
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>${appId}</id>
+  <name>Grafit</name>
+  <summary>${summary}</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <description>
+    <p>${description}</p>
+  </description>
+  <launchable type="desktop-id">${appId}.desktop</launchable>
+  <url type="homepage">${repo}</url>
+  <developer id="io.github.ZeroDaylight0">
+    <name>ZeroDaylight0</name>
+  </developer>
+  <content_rating type="oars-1.1" />
+  <releases>
+    <release version="${version}" date="${new Date().toISOString().slice(0, 10)}" />
+  </releases>
+</component>
+`,
+  );
+  write(
+    join(out, "snap", "snapcraft.yaml"),
+    `
+name: grafit
+title: Grafit
+base: core24
+version: '${version}'
+summary: ${summary}
+description: ${description}
+license: MIT
+grade: stable
+confinement: strict
+platforms:
+  amd64:
+apps:
+  grafit:
+    command: usr/bin/grafit
+    extensions: [gnome]
+    desktop: usr/share/applications/Grafit.desktop
+    plugs:
+      - home
+      - removable-media
+      - network
+      - network-bind
+      - ssh-keys
+      - password-manager-service
+    environment:
+      GIT_EXEC_PATH: $SNAP/usr/lib/git-core
+      GIT_TEMPLATE_DIR: $SNAP/usr/share/git-core/templates
+parts:
+  grafit:
+    plugin: dump
+    source: ${deb.url}
+    source-type: deb
+    source-checksum: sha256/${deb.sha.toLowerCase()}
+    stage-packages:
+      - git
+      - openssh-client
+      - libayatana-appindicator3-1
+    override-build: |
+      craftctl default
+      sed -i 's|^Icon=.*|Icon=\${SNAP}/usr/share/icons/hicolor/128x128/apps/grafit.png|' $CRAFT_PART_INSTALL/usr/share/applications/Grafit.desktop
 `,
   );
 }

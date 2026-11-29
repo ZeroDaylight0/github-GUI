@@ -1,0 +1,48 @@
+# Build: see .github/workflows/packages.yml (needs flathub's shared-modules next to this file).
+app-id: io.github.ZeroDaylight0.Grafit
+runtime: org.gnome.Platform
+runtime-version: '48'
+sdk: org.gnome.Sdk
+command: grafit
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  # A git client works on the user's projects wherever they are.
+  - --filesystem=host
+  - --socket=ssh-auth
+  - --talk-name=org.freedesktop.secrets
+  - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.kde.StatusNotifierWatcher
+modules:
+  - shared-modules/libayatana-appindicator/libayatana-appindicator-gtk3.json
+  # The sandbox has no git of its own.
+  - name: git
+    buildsystem: simple
+    build-commands:
+      - make -j$FLATPAK_BUILDER_N_JOBS prefix=/app NO_TCLTK=1 NO_GETTEXT=1 NO_PERL=1 NO_PYTHON=1 all
+      - make prefix=/app NO_TCLTK=1 NO_GETTEXT=1 NO_PERL=1 NO_PYTHON=1 install
+    sources:
+      - type: git
+        url: https://github.com/git/git.git
+        tag: v2.56.1
+        commit: 03b41523c576f26ad34085378717a0c1b287470f
+  - name: grafit
+    buildsystem: simple
+    build-commands:
+      - ar x grafit.deb
+      - tar -xf data.tar.*
+      - install -Dm755 usr/bin/grafit /app/bin/grafit
+      - install -Dm644 usr/share/icons/hicolor/128x128/apps/grafit.png /app/share/icons/hicolor/128x128/apps/io.github.ZeroDaylight0.Grafit.png
+      - sed -i 's/^Icon=.*/Icon=io.github.ZeroDaylight0.Grafit/' usr/share/applications/Grafit.desktop
+      - install -Dm644 usr/share/applications/Grafit.desktop /app/share/applications/io.github.ZeroDaylight0.Grafit.desktop
+      - install -Dm644 io.github.ZeroDaylight0.Grafit.metainfo.xml /app/share/metainfo/io.github.ZeroDaylight0.Grafit.metainfo.xml
+    sources:
+      - type: file
+        url: https://github.com/ZeroDaylight0/github-GUI/releases/download/v1.0.1/grafit-v1.0.1-linux-amd64.deb
+        sha256: 5cd2d6e3bd2524935e42da77cce8ea165f42fb0105afcc5c96e9e80be4326e0f
+        dest-filename: grafit.deb
+      - type: file
+        path: io.github.ZeroDaylight0.Grafit.metainfo.xml
