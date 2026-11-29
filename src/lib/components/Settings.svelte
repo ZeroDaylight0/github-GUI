@@ -18,6 +18,7 @@
   import ColorChoice from "./settings/ColorChoice.svelte";
   import HotkeyList from "./settings/HotkeyList.svelte";
   import AccountList from "./AccountList.svelte";
+  import AiSettings from "./ai/AiSettings.svelte";
   import { ui as uiStore, type SettingsSection } from "$lib/stores/ui.svelte";
   import { playSound, setCustomSound, customSound, toasts } from "$lib/stores/toasts.svelte";
   import { openExternal } from "$lib/folders";
@@ -39,7 +40,7 @@
     section = uiStore.settingsSection;
   });
   const h = $derived(i18n.t.hub);
-  const title = (id: Section) => (id === "accounts" ? h.accounts : id === "sync" ? h.syncNetwork : t[id]);
+  const title = (id: Section) => (id === "accounts" ? h.accounts : id === "sync" ? h.syncNetwork : id === "ai" ? h.aiTitle : t[id]);
   let soundInput: HTMLInputElement | undefined = $state();
   let hasCustom = $state(customSound() !== null);
 
@@ -71,6 +72,7 @@
     { id: "hotkeys", icon: "keyboard" },
     { id: "gitCommits", icon: "branch" },
     { id: "sync", icon: "sync" },
+    { id: "ai", icon: "sparkle" },
     { id: "notifications", icon: "bell" },
     { id: "about", icon: "info" },
   ];
@@ -464,6 +466,8 @@
             <input class="text mono" value={settings.caFile} placeholder="C:\certs\company-root.pem" aria-label={h.caFile} disabled={settings.locked.includes("caFile")} onchange={(e) => setNet("caFile", (e.currentTarget as HTMLInputElement).value.trim())} />
           </Row>
           {#if netError}<div class="error-box">{netError}</div>{/if}
+        {:else if section === "ai"}
+          <AiSettings />
         {:else if section === "notifications"}
           <Row label={h.sound} hint={h.soundHint}>
             <Segmented
