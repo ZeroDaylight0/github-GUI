@@ -37,7 +37,7 @@ test("advanced mode views", async ({ page }) => {
   await page.locator(".recent-open").first().click();
   await expect(page.getByRole("button", { name: "Repository tools", exact: true }).first()).toBeVisible();
   await audit(page, "advanced: changes");
-  for (const view of ["History", "Branches", "Repository tools"]) {
+  for (const view of ["History", "Branches", "Agent workspaces", "Find the breaking commit", "Recovery points", "Git Doctor", "Repository tools"]) {
     const b = page.getByRole("button", { name: view, exact: true }).first();
     if (await b.count()) {
       await b.click();
