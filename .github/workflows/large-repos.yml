@@ -1,0 +1,152 @@
+name: Large repositories
+
+# Clones very large public repositories on a GitHub-hosted runner (never on anyone's own
+# computer) and times Grafit on them: the Rust backend with the app's own code
+# (src-tauri/examples/repo_bench.rs) and the interface with the real file list
+# (tests/e2e/ui.bench.spec.ts). The report lands in the job summary and the
+# large-repos-report artifact; docs/benchmarks/large-repos.md keeps the published run.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 3 * * 1"
+  pull_request:
+    paths:
+      - ".github/workflows/large-repos.yml"
+      - "bench/large/**"
+      - "src-tauri/examples/repo_bench.rs"
+      - "tests/e2e/ui.bench.spec.ts"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: large-repos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bench:
+    name: ${{ matrix.label }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: Linux kernel
+            slug: linux
+            url: https://github.com/torvalds/linux.git
+            clone: --filter=blob:none --single-branch --no-tags
+          - label: Chromium
+            slug: chromium
+            url: https://github.com/chromium/chromium.git
+            # Full Chromium history is far beyond a runner's disk even without file
+            # contents; the latest 20 000 commits still exercise every view.
+            clone: --filter=blob:none --single-branch --no-tags --depth=20000
+          - label: nixpkgs (monorepo)
+            slug: nixpkgs
+            url: https://github.com/NixOS/nixpkgs.git
+            clone: --filter=blob:none --single-branch --no-tags
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Make room on the runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h /
+
+      - name: Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libdbus-1-dev pkg-config
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: bench
+
+      - run: npm ci
+      - run: npm run build
+
+      - name: Build the benchmark
+        working-directory: src-tauri
+        run: cargo build --release --locked --example repo_bench
+
+      - name: Clone ${{ matrix.label }}
+        run: |
+          git config --global user.name "CI"
+          git config --global user.email "ci@example.com"
+          start=$(date +%s)
+          git clone ${{ matrix.clone }} "${{ matrix.url }}" "$RUNNER_TEMP/repo"
+          secs=$(( $(date +%s) - start ))
+          mb=$(du -sm "$RUNNER_TEMP/repo/.git" | cut -f1)
+          echo "{\"seconds\": $secs, \"gitDirMb\": $mb}" > clone.json
+          git -C "$RUNNER_TEMP/repo" ls-files > "$RUNNER_TEMP/files.txt"
+          df -h /
+
+      - name: Time the backend
+        run: ./src-tauri/target/release/examples/repo_bench "$RUNNER_TEMP/repo" "${{ matrix.label }}" > backend.json
+
+      - name: Time the interface
+        env:
+          BENCH_FILES: ${{ runner.temp }}/files.txt
+          BENCH_LABEL: ${{ matrix.label }}
+          BENCH_OUT: ui.json
+        run: |
+          npx playwright install --with-deps chromium
+          npx playwright test --project=bench --reporter=list
+
+      - name: Collect
+        env:
+          LABEL: ${{ matrix.label }}
+          URL: ${{ matrix.url }}
+          CLONE: ${{ matrix.clone }}
+        run: |
+          mkdir -p results
+          node -e '
+            const fs = require("fs");
+            const read = (f) => (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : null);
+            const clone = read("clone.json");
+            const cpu = fs.readFileSync("/proc/cpuinfo", "utf8").match(/model name\s*:\s*(.*)/)?.[1] ?? "CPU";
+            const ram = Math.round(require("os").totalmem() / 2 ** 30);
+            fs.writeFileSync("results/${{ matrix.slug }}.json", JSON.stringify({
+              label: process.env.LABEL, url: process.env.URL, cloneArgs: process.env.CLONE,
+              cloneSeconds: clone?.seconds, gitDirMb: clone?.gitDirMb,
+              date: new Date().toISOString().slice(0, 10),
+              runner: `GitHub-hosted Ubuntu 24.04 runner (${cpu}, ${require("os").cpus().length} cores, ${ram} GB RAM)`,
+              backend: read("backend.json"), ui: read("ui.json"),
+            }, null, 2));'
+          node bench/large/report.mjs results/*.json >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: large-repo-${{ matrix.slug }}
+          path: results/
+
+  report:
+    needs: bench
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: large-repo-*
+          path: results
+          merge-multiple: true
+      - name: Report
+        run: |
+          node bench/large/report.mjs results/*.json | tee report.md
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: large-repos-report
+          path: |
+            report.md
+            results/

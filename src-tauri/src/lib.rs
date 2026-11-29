@@ -55,11 +55,21 @@ fn progress_sink(handle: tauri::AppHandle) -> impl Fn(&std::path::Path, &str) + 
     }
 }
 
-/// Pieces integration tests drive directly.
+/// Pieces integration tests and the large-repository benchmark drive directly.
 #[doc(hidden)]
 pub mod testing {
     pub use crate::git::credentials::{GitEnv, set_helper_exe};
-    pub use crate::git::sync;
+    pub use crate::git::{branches, files, history, repo, scale, status, sync};
+
+    /// A hosting service driven without the app: the Gitea integration test.
+    pub mod forge {
+        pub use crate::accounts::{Account, Provider};
+        pub use crate::hosting::gitea::Gitea;
+        pub use crate::hosting::{
+            Forge, MergeMethod, NewPull, NewRepo, ReviewEvent, Target, api_base, current_user,
+        };
+        pub use crate::net::{NetConfig, net_configure};
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
