@@ -68,5 +68,9 @@ export function tokenUrl(provider: Account["provider"], host: string): string {
       return `https://${h}/-/user_settings/personal_access_tokens?name=Grafit&scopes=api,read_user,write_repository`;
     case "gitea":
       return `https://${h}/user/settings/applications`;
+    case "bitbucket":
+      return `https://${h}/plugins/servlet/access-tokens/manage`;
+    case "azure":
+      return h === "dev.azure.com" ? "https://dev.azure.com/_usersSettings/tokens" : `https://${h}/_usersSettings/tokens`;
   }
 }

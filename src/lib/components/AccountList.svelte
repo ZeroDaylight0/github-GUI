@@ -10,7 +10,7 @@
 
   let confirm = $state<string | null>(null);
 
-  const providerName = { github: "GitHub", gitlab: "GitLab", gitea: "Gitea" } as const;
+  const providerName = { github: "GitHub", gitlab: "GitLab", gitea: "Gitea", bitbucket: "Bitbucket", azure: "Azure DevOps" } as const;
 
   async function remove(id: string) {
     if (confirm !== id) {
@@ -83,6 +83,16 @@
 
   .avatar[data-provider="gitlab"] {
     background: #e24329;
+    color: #fff;
+  }
+
+  .avatar[data-provider="bitbucket"] {
+    background: #0052cc;
+    color: #fff;
+  }
+
+  .avatar[data-provider="azure"] {
+    background: #0078d4;
     color: #fff;
   }
 

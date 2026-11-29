@@ -1,4 +1,5 @@
-//! Hosting accounts (GitHub, GitHub Enterprise, GitLab, Gitea/Forgejo).
+//! Hosting accounts (GitHub, GitHub Enterprise, GitLab, Gitea/Forgejo, Bitbucket Data
+//! Center, Azure DevOps Server).
 //!
 //! Only non-secret metadata is written to disk. Tokens live in the OS credential
 //! store: Windows Credential Manager, macOS Keychain or the Secret Service on Linux.
@@ -19,6 +20,20 @@ pub enum Provider {
     Github,
     Gitlab,
     Gitea,
+    Bitbucket,
+    Azure,
+}
+
+impl Provider {
+    pub fn label(self) -> &'static str {
+        match self {
+            Provider::Github => "GitHub",
+            Provider::Gitlab => "GitLab",
+            Provider::Gitea => "Gitea",
+            Provider::Bitbucket => "Bitbucket",
+            Provider::Azure => "Azure DevOps",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -67,56 +82,6 @@ pub fn normalize_host(host: &str) -> String {
         .trim_start_matches("http://")
         .trim_end_matches('/')
         .to_ascii_lowercase()
-}
-
-/// REST endpoint that returns the signed-in user for each provider.
-pub fn user_endpoint(provider: Provider, host: &str) -> String {
-    match provider {
-        Provider::Github if host == "github.com" => "https://api.github.com/user".into(),
-        Provider::Github => format!("https://{host}/api/v3/user"),
-        Provider::Gitlab => format!("https://{host}/api/v4/user"),
-        Provider::Gitea => format!("https://{host}/api/v1/user"),
-    }
-}
-
-#[derive(Deserialize)]
-struct RemoteUser {
-    login: Option<String>,
-    username: Option<String>,
-    name: Option<String>,
-    full_name: Option<String>,
-}
-
-async fn verify(provider: Provider, host: &str, token: &str) -> Result<(String, Option<String>)> {
-    let client = crate::net::client(20)?;
-    let mut req = client.get(user_endpoint(provider, host));
-    req = match provider {
-        Provider::Github => req
-            .bearer_auth(token)
-            .header("Accept", "application/vnd.github+json"),
-        Provider::Gitlab => req.header("PRIVATE-TOKEN", token),
-        Provider::Gitea => req.header("Authorization", format!("token {token}")),
-    };
-    let resp = req
-        .send()
-        .await
-        .map_err(|e| Error::Other(format!("Could not reach {host}: {e}")))?;
-    let status = resp.status();
-    if status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN {
-        return Err(Error::Other(
-            "The token was rejected. Check that it is correct and not expired.".into(),
-        ));
-    }
-    if !status.is_success() {
-        return Err(Error::Other(format!("{host} answered {status}")));
-    }
-    let user: RemoteUser = resp.json().await.map_err(|e| Error::Other(e.to_string()))?;
-    let login = user
-        .login
-        .or(user.username)
-        .ok_or_else(|| Error::Other("The server did not return a user name".into()))?;
-    let name = user.name.or(user.full_name).filter(|n| !n.is_empty());
-    Ok((login, name))
 }
 
 fn entry(id: &str) -> Result<keyring::Entry> {
@@ -173,7 +138,7 @@ async fn store_account(
     if token.is_empty() {
         return Err(Error::Other("Token is empty".into()));
     }
-    let (login, name) = verify(provider, &host, &token).await?;
+    let (login, name) = crate::hosting::current_user(provider, &host, &token).await?;
 
     let mut list = state.0.lock().map_err(|e| Error::Other(e.to_string()))?;
     // Signing in again to the same account replaces its token instead of duplicating it.
@@ -357,25 +322,5 @@ mod tests {
     fn normalizes_hosts() {
         assert_eq!(normalize_host("https://GitHub.com/"), "github.com");
         assert_eq!(normalize_host(" gitlab.example.org "), "gitlab.example.org");
-    }
-
-    #[test]
-    fn picks_api_endpoints() {
-        assert_eq!(
-            user_endpoint(Provider::Github, "github.com"),
-            "https://api.github.com/user"
-        );
-        assert_eq!(
-            user_endpoint(Provider::Github, "ghe.corp"),
-            "https://ghe.corp/api/v3/user"
-        );
-        assert_eq!(
-            user_endpoint(Provider::Gitlab, "gitlab.com"),
-            "https://gitlab.com/api/v4/user"
-        );
-        assert_eq!(
-            user_endpoint(Provider::Gitea, "codeberg.org"),
-            "https://codeberg.org/api/v1/user"
-        );
     }
 }
