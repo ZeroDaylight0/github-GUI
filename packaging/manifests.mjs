@@ -4,7 +4,7 @@
 //   node packaging/manifests.mjs v0.4.0 dist/grafit-v0.4.0-SHA256SUMS.txt [out-dir]
 //
 // Output: <out>/winget/<version>/*.yaml, <out>/chocolatey/{grafit.nuspec,tools/*.ps1} and
-// <out>/aur/PKGBUILD.
+// <out>/aur/PKGBUILD, <out>/flatpak/* and <out>/snap/snapcraft.yaml.
 // The release workflow runs it and attaches the result; submitting to winget-pkgs, the
 // Chocolatey community feed and the AUR stays a manual step for the maintainer.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";

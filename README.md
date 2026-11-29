@@ -149,7 +149,7 @@ With [Scoop](https://scoop.sh) on Windows:
 scoop install https://raw.githubusercontent.com/ZeroDaylight0/github-GUI/main/packaging/scoop/grafit.json
 ```
 
-Each release also attaches `package-manifests.zip` with winget, Chocolatey and AUR files; they are not in the public catalogues yet. Companies can roll out the per-machine MSI silently with `msiexec /i … /qn`, see [silent installation](ARCHITECTURE.md#silent-installation).
+Each release also attaches `package-manifests.zip` with winget, Chocolatey and AUR files; they are not in the public catalogues yet. Flatpak and Snap packages are built from the release in CI ([workflow](.github/workflows/packages.yml), files in [packaging](packaging)). Companies can roll out the per-machine MSI silently with `msiexec /i … /qn`, see [silent installation](ARCHITECTURE.md#silent-installation).
 
 The portable `.exe` runs without installation. Grafit uses the system Git; on Windows without Git, the start screen installs a portable copy just for Grafit, and elsewhere get it from [git-scm.com](https://git-scm.com/downloads).
 

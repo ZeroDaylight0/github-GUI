@@ -83,7 +83,7 @@ Grafit aims to suit solo developers and large companies alike. Status: ✅ done,
 - ✅ Accessibility: command palette, keyboard shortcuts, high-contrast theme
 - ⬜ Signed executables for Windows SmartScreen and macOS Gatekeeper ([plan](docs/SIGNING.md))
 - 🔨 NTLM and Kerberos proxy authentication for git, signing in as the current user; hosting API calls still need an open or basic-auth proxy
-- 🔨 Package managers: Scoop, plus winget, Chocolatey and AUR files generated for every release (not yet in the public catalogues); rpm and deb packages in releases; Flatpak and Snap planned
+- 🔨 Package managers: Scoop, plus winget, Chocolatey, AUR, Flatpak and Snap files generated for every release (not yet in the public catalogues); rpm and deb packages in releases; Flatpak and Snap are built and start-checked in CI
 - ✅ Silent per-machine MSI install (`msiexec /i … /qn`) next to the per-user setup (`/S`)
 - 🔨 Screen readers: automated WCAG 2.1 AA checks (axe-core) on every main screen in CI, keyboard tabs pattern; a manual NVDA and VoiceOver pass is still to do
 
@@ -124,7 +124,7 @@ These need keys, certificates, accounts or people that the project does not have
 
 - ⬜ Code signing for Windows and macOS (needs a certificate, see [plan](docs/SIGNING.md))
 - ⬜ Automatic background updates (needs an update signing key)
-- ⬜ Publishing to the winget, Chocolatey and AUR catalogues
+- ⬜ Publishing to the winget, Chocolatey, AUR, Flathub and Snap Store catalogues
 - ⬜ Live-server tests for GitHub, GitLab, Bitbucket and Azure DevOps (Gitea has them)
 - ⬜ Manual screen reader pass with NVDA and VoiceOver
 - ⬜ NTLM and Kerberos for hosting API calls
