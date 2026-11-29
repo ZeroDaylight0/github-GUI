@@ -115,3 +115,19 @@ test("word, move, JSON and CSV comparisons", async ({ page }) => {
   ]);
   expect(result.csv).toEqual(["same", "same", "changed", "added"]);
 });
+
+test("a very long diff renders only the lines in view", async ({ page }) => {
+  await open(page, "History");
+  await page.evaluate(async () => {
+    const path = "/src/lib/mock.ts";
+    const { mock } = await import(/* @vite-ignore */ path);
+    const lines = Array.from({ length: 40_000 }, (_, i) => `+const value${i} = ${i};`);
+    mock.commitDiff = async () => ({ truncated: false, binary: false, text: ["@@ -0,0 +1,40000 @@", ...lines].join("\n") });
+  });
+  await page.getByText("feat: card payments via Stripe").first().click();
+  const view = page.locator(".diff-virtual");
+  await expect(view).toContainText("value0");
+  expect(await view.locator(".vr-row").count()).toBeLessThan(200);
+  await view.evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await expect(view).toContainText("value39999");
+});
