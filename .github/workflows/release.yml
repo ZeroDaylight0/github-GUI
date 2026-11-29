@@ -110,7 +110,7 @@ jobs:
       - name: Software bill of materials (CycloneDX)
         run: |
           mkdir -p out
-          npm sbom --sbom-format cyclonedx --omit dev > "out/grafit-$TAG-sbom-npm.cdx.json"
+          npm sbom --package-lock-only --sbom-format cyclonedx --omit dev > "out/grafit-$TAG-sbom-npm.cdx.json"
           cargo install cargo-cyclonedx --locked --quiet
           (cd src-tauri && cargo cyclonedx --format json --override-filename sbom-rust)
           cp src-tauri/sbom-rust.json "out/grafit-$TAG-sbom-rust.cdx.json"
