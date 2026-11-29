@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
+PackageIdentifier: ZeroDaylight0.Grafit
+PackageVersion: 1.0.1
+MinimumOSVersion: 10.0.17763.0
+Dependencies:
+  PackageDependencies:
+    - PackageIdentifier: Git.Git
+Installers:
+  - Architecture: x64
+    InstallerType: nullsoft
+    Scope: user
+    InstallerUrl: https://github.com/ZeroDaylight0/github-GUI/releases/download/v1.0.1/grafit-v1.0.1-windows-x64-setup.exe
+    InstallerSha256: E629857E1E0F31E224A136856E7719D4E009802D9D6CF7AB619C618533564423
+  - Architecture: x86
+    InstallerType: nullsoft
+    Scope: user
+    InstallerUrl: https://github.com/ZeroDaylight0/github-GUI/releases/download/v1.0.1/grafit-v1.0.1-windows-x86-setup.exe
+    InstallerSha256: 320DCC03755AD950B33F0BE272C678245B2792E426C922B392E615FE33071ABD
+  - Architecture: x64
+    InstallerType: wix
+    Scope: machine
+    InstallerUrl: https://github.com/ZeroDaylight0/github-GUI/releases/download/v1.0.1/grafit-v1.0.1-windows-x64.msi
+    InstallerSha256: 674ABEFAE2FE8DBECCE4B683DAF9D0C0B455FA15DEED7ABBF9C0C81730FF7630
+  - Architecture: x86
+    InstallerType: wix
+    Scope: machine
+    InstallerUrl: https://github.com/ZeroDaylight0/github-GUI/releases/download/v1.0.1/grafit-v1.0.1-windows-x86.msi
+    InstallerSha256: F89A1C7381B5BC441B7F02B9C1CB840B801BA498A054FE0BCE4A85DE9917D5B8
+ManifestType: installer
+ManifestVersion: 1.6.0

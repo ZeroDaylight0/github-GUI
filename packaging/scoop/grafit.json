@@ -1,5 +1,5 @@
 {
-    "version": "1.0.0",
+    "version": "1.0.1",
     "description": "Fast desktop client for Git, GitHub, GitLab and Gitea",
     "homepage": "https://github.com/ZeroDaylight0/github-GUI",
     "license": "MIT",
@@ -9,12 +9,12 @@
     },
     "architecture": {
         "64bit": {
-            "url": "https://github.com/ZeroDaylight0/github-GUI/releases/download/v1.0.0/grafit-v1.0.0-windows-x64-portable.exe#/grafit.exe",
-            "hash": "57b8391c4b372143e1d30307ec53900b2590e2556b5efd6fdbdcfbc9037cd18b"
+            "url": "https://github.com/ZeroDaylight0/github-GUI/releases/download/v1.0.1/grafit-v1.0.1-windows-x64-portable.exe#/grafit.exe",
+            "hash": "ada5e51b4d6ebe8d4c03f53116ade63d318f4fcbfd8ff20fcef11b903c566703"
         },
         "32bit": {
-            "url": "https://github.com/ZeroDaylight0/github-GUI/releases/download/v1.0.0/grafit-v1.0.0-windows-x86-portable.exe#/grafit.exe",
-            "hash": "962c94d846fe8395caeeabea65b33922fb56f30c03d901d24cb94654c33070e4"
+            "url": "https://github.com/ZeroDaylight0/github-GUI/releases/download/v1.0.1/grafit-v1.0.1-windows-x86-portable.exe#/grafit.exe",
+            "hash": "61382bfeea7bad3b323e6d06775137ecd5223c4a4e847c9e1146b097e7c5b3b3"
         }
     },
     "bin": "grafit.exe",
