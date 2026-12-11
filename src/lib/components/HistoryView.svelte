@@ -72,15 +72,23 @@
   }
 
   const short = (c: Commit) => c.oid.slice(0, 7);
-  const isHead = (c: Commit) => commits[0]?.oid === c.oid && (project.status?.branch.oid ?? "").length > 0 && c.oid.startsWith(project.status!.branch.oid!);
+  // History lists every branch, so the newest commit is not necessarily HEAD.
+  const isHead = (c: Commit) => {
+    const head = project.status?.branch.oid ?? "";
+    return head.length > 0 && c.oid.startsWith(head);
+  };
 
   async function act(kind: string, c: Commit, mode?: ResetMode) {
     menu = null;
     const path = project.repo!.path;
     switch (kind) {
       case "copy":
-        await navigator.clipboard?.writeText(c.oid);
-        toasts.ok(fmt(h.copiedSha, { sha: short(c) }));
+        try {
+          await navigator.clipboard.writeText(c.oid);
+          toasts.ok(fmt(h.copiedSha, { sha: short(c) }));
+        } catch (e) {
+          toasts.error(h.opFailed, e);
+        }
         break;
       case "web": {
         const r = await api.hostingRepo(path).catch(() => null);
@@ -138,7 +146,21 @@
   let diff = $state<Diff | null>(null);
   let error = $state<string | null>(null);
 
-  const rows = $derived(layoutGraph(commits));
+  // Search over the loaded history: message, author, e-mail, commit id or branch/tag name.
+  let query = $state("");
+  const q = $derived(query.trim().toLowerCase());
+  const matches = (c: Commit) =>
+    c.subject.toLowerCase().includes(q) ||
+    c.author.toLowerCase().includes(q) ||
+    c.email.toLowerCase().includes(q) ||
+    c.oid.startsWith(q) ||
+    c.refs.some((r) => r.toLowerCase().includes(q));
+  const graphRows = $derived(layoutGraph(commits));
+  // While searching, the found commits are not neighbours, so the graph lines would lie:
+  // they are shown as a plain list with a dot each.
+  const rows = $derived(
+    q ? commits.filter(matches).map((commit) => ({ commit, column: 0, color: 0, segments: [], width: 1 })) : graphRows,
+  );
   // A reduce, not Math.max(...rows): spreading 100 000 arguments overflows the stack.
   const graphWidth = $derived(Math.min(8, rows.reduce((m, r) => Math.max(m, r.width), 1)) * LANE + 12);
 
@@ -166,9 +188,11 @@
     );
   });
 
-  function loadMore() {
+  function loadMore(force = false) {
     const path = project.repo?.path;
     if (!path || exhausted || loadingMore || commits.length < wanted) return;
+    // A search filters what is loaded; the next page comes on request (searchMore).
+    if (q && !force) return;
     loadingMore = true;
     const skip = commits.length;
     api
@@ -187,8 +211,16 @@
     selected = c;
     file = null;
     diff = null;
-    files = await api.commitFiles(project.repo!.path, c.oid);
-    if (files[0]) openFile(files[0].path);
+    files = [];
+    try {
+      const list = await api.commitFiles(project.repo!.path, c.oid);
+      // A slower answer for a commit the user already left must not replace this one.
+      if (selected?.oid !== c.oid) return;
+      files = list;
+      if (files[0]) await openFile(files[0].path);
+    } catch (e) {
+      if (selected?.oid === c.oid) toasts.error(h.opFailed, e);
+    }
   }
 
   let ignoreSpace = $state(false);
@@ -199,9 +231,15 @@
     // Pictures have no useful text diff, so they open compared.
     if (path !== file) comparing = compareKind(path) === "image";
     file = path;
-    diff = ignoreSpace
-      ? await api.diffIgnoringSpace(project.repo!.path, path, selected!.oid)
-      : await api.commitDiff(project.repo!.path, selected!.oid, path, full);
+    const oid = selected!.oid;
+    try {
+      const d = ignoreSpace
+        ? await api.diffIgnoringSpace(project.repo!.path, path, oid)
+        : await api.commitDiff(project.repo!.path, oid, path, full);
+      if (file === path && selected?.oid === oid) diff = d;
+    } catch (e) {
+      if (file === path) toasts.error(h.opFailed, e);
+    }
   }
 
   const rtf = $derived(new Intl.RelativeTimeFormat(i18n.locale, { numeric: "auto" }));
@@ -265,6 +303,15 @@
 
 <div class="history-wrap">
 <div class="hbar">
+  {#if !showReflog}
+    <label class="hsearch">
+      <Icon name="search" size={13} />
+      <span class="sr-only">{h.historySearch}</span>
+      <input type="search" placeholder={h.historySearch} bind:value={query} onkeydown={(e) => e.key === "Escape" && query && (e.preventDefault(), e.stopPropagation(), (query = ""))} />
+      {#if q}<span class="hcount">{rows.length}{exhausted ? "" : "+"}</span>{/if}
+    </label>
+    <span class="grow"></span>
+  {/if}
   {#if settings.mode === "advanced"}
     <button class="btn small" onclick={() => (rebaseOpen = true)} title={h.rbTitle}><Icon name="branch" size={12} />{h.rbOpen}</button>
   {/if}
@@ -290,6 +337,11 @@
       <div class="empty error">{error}</div>
     {:else if commits.length === 0}
       <div class="empty">{t.noCommits}</div>
+    {:else if q && rows.length === 0}
+      <div class="empty">
+        {exhausted ? h.historyNoMatch : fmt(h.historyNoMatchLoaded, { n: commits.length })}
+        {#if !exhausted}<button class="btn small more" onclick={() => loadMore(true)}>{h.historyLoadMore}</button>{/if}
+      </div>
     {:else}
       <VirtualRows class="commits" items={rows} key={(row) => row.commit.oid} estimate={ROW} onnearend={loadMore} label={t.history}>
         {#snippet row(row)}
@@ -331,6 +383,9 @@
         </button>
         {/snippet}
       </VirtualRows>
+      {#if q && !exhausted}
+        <button class="btn small more-bar" onclick={() => loadMore(true)}>{fmt(h.historySearchedIn, { n: commits.length })} · {h.historyLoadMore}</button>
+      {/if}
     {/if}
   </section>
 
@@ -410,6 +465,53 @@
     display: flex;
     gap: 8px;
     justify-content: flex-end;
+  }
+
+  .hsearch {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: min(320px, 45%);
+    height: 28px;
+    padding: 0 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--text-faint);
+  }
+
+  .hsearch:focus-within {
+    border-color: var(--accent);
+  }
+
+  .hsearch input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--text);
+    font-size: 12.5px;
+  }
+
+  .more {
+    margin-top: 10px;
+  }
+
+  .more-bar {
+    flex: none;
+    margin: 6px auto;
+  }
+
+  .hcount {
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .hbar .grow {
+    flex: 1;
   }
 
   .hbar .on {

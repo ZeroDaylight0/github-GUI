@@ -52,3 +52,39 @@ test("an error notification stays while hovered and shows the hint in Russian", 
   await toast.getByRole("button", { name: "Закрыть" }).click();
   await expect(toast).toHaveCount(0);
 });
+
+test("history can be searched by message, author and commit id", async ({ page }) => {
+  await start(page, "en", 1, "advanced");
+  await page.locator(".recent-open").first().click();
+  await page.getByRole("button", { name: "History" }).first().click();
+  await expect(page.locator(".commit")).toHaveCount(8);
+  const search = page.getByPlaceholder("Search by message, author, id or branch");
+  await search.fill("payment");
+  await expect(page.locator(".commit")).toHaveCount(3);
+  await search.fill("dev-c");
+  await expect(page.locator(".commit")).toHaveCount(2);
+  await search.fill("e88a012");
+  await expect(page.locator(".commit")).toHaveCount(1);
+  await search.fill("no such commit");
+  await expect(page.getByText("No commits match")).toBeVisible();
+  await search.press("Escape");
+  await expect(page.locator(".commit")).toHaveCount(8);
+});
+
+test("a pasted multi-line message fills the message and the description", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await start(page);
+  await page.locator(".recent-open").first().click();
+  const subject = page.getByPlaceholder("feat: …");
+  await subject.focus();
+  await page.evaluate(() => {
+    const input = document.activeElement as HTMLInputElement;
+    const data = new DataTransfer();
+    data.setData("text/plain", "feat: orders endpoint\n\nAdds GET /orders.\nPaged by 50.");
+    input.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await expect(subject).toHaveValue("feat: orders endpoint");
+  await expect(page.locator("textarea").first()).toHaveValue("Adds GET /orders.\nPaged by 50.");
+  await subject.fill("x".repeat(80));
+  await expect(page.getByText("80/72")).toBeVisible();
+});

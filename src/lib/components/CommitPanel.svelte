@@ -142,6 +142,23 @@
     return [...out];
   };
 
+  /**
+   * A whole commit message pasted into the one-line field would lose its line breaks:
+   * the first line becomes the message and the rest goes to the description.
+   */
+  function pasteMessage(e: ClipboardEvent) {
+    const text = e.clipboardData?.getData("text/plain") ?? "";
+    if (!/\r?\n/.test(text.trim())) return;
+    e.preventDefault();
+    const [first, ...rest] = text.replace(/\r\n/g, "\n").trim().split("\n");
+    const input = e.currentTarget as HTMLInputElement;
+    const start = input.selectionStart ?? message.length;
+    const end = input.selectionEnd ?? message.length;
+    message = message.slice(0, start) + first.trim() + message.slice(end);
+    const body = rest.join("\n").replace(/^\n+/, "").trimEnd();
+    if (body) description = description.trim() ? `${description.trimEnd()}\n\n${body}` : body;
+  }
+
   function applyTemplate(tpl: string) {
     const rest = message.replace(/^\w+(\(.+?\))?!?:\s*/, "");
     message = `${tpl}: ${rest}`;
@@ -252,11 +269,18 @@
         <button class="ticket mono" onclick={addTicket} use:tip={h.ticketHint}><Icon name="tag" size={11} />{ticket}</button>
       {/if}
       <label class="field">
-        {split ? fmt(t.groupMessage, { n: draft.queue.length + 1 }) : t.message}
+        <span class="label-row">
+          <span>{split ? fmt(t.groupMessage, { n: draft.queue.length + 1 }) : t.message}</span>
+          <!-- Git hosts and tools cut the first line at about 72 characters; 50 is the usual aim. -->
+          {#if message.length > 50}
+            <span class="len" class:warn={message.length > 72} use:tip={h.subjectLengthHint}>{message.length}/72</span>
+          {/if}
+        </span>
         <input
           bind:this={messageInput}
           bind:value={message}
           placeholder="feat: …"
+          onpaste={pasteMessage}
           onkeydown={(e) => {
             if (split && e.key === "Enter" && !e.ctrlKey) {
               e.preventDefault();
@@ -644,6 +668,25 @@
 
   .field input {
     height: 38px;
+  }
+
+  .label-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .len {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-faint);
+  }
+
+  .len.warn {
+    color: var(--warning);
+    font-weight: 600;
   }
 
   .field textarea {
