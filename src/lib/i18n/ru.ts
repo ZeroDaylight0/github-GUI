@@ -149,6 +149,7 @@ export const ru = {
     remote: "Удалённые",
     newBranch: "Новая ветка",
     branchName: "Имя ветки",
+    findBranch: "Найти ветку",
     createAndSwitch: "Создать и перейти",
     switchTo: "Перейти",
     delete: "Удалить",

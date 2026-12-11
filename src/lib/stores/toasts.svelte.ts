@@ -1,4 +1,5 @@
 import { settings } from "$lib/stores/settings.svelte";
+import { localizeGitError } from "$lib/gitHints";
 
 export type ToastKind = "ok" | "error" | "info";
 
@@ -130,10 +131,12 @@ class Toasts {
 
 /** Readable text for anything thrown: Error objects lose the "Error: " prefix. */
 function errorText(err: unknown): string {
-  if (err instanceof Error) return err.message;
-  if (typeof err === "string") return err;
-  if (err && typeof err === "object" && "message" in err) return String((err as { message: unknown }).message);
-  return String(err);
+  let text: string;
+  if (err instanceof Error) text = err.message;
+  else if (typeof err === "string") text = err;
+  else if (err && typeof err === "object" && "message" in err) text = String((err as { message: unknown }).message);
+  else text = String(err);
+  return localizeGitError(text);
 }
 
 export const toasts = new Toasts();

@@ -150,6 +150,7 @@ export const en: Dictionary = {
     remote: "Remote",
     newBranch: "New branch",
     branchName: "Branch name",
+    findBranch: "Find a branch",
     createAndSwitch: "Create and switch",
     switchTo: "Switch",
     delete: "Delete",
