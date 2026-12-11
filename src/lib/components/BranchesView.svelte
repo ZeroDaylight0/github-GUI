@@ -17,8 +17,17 @@
   let confirming = $state<string | null>(null);
   let forceFor = $state<string | null>(null);
 
-  const local = $derived(branches.filter((b) => !b.remote));
-  const remote = $derived(branches.filter((b) => b.remote));
+  let query = $state("");
+  /** The filter shows once there are enough branches to scroll through. */
+  const showFilter = $derived(branches.length > 8);
+  const shown = $derived.by(() => {
+    const q = query.trim().toLowerCase();
+    if (!q || !showFilter) return branches;
+    // The current branch always stays in view.
+    return branches.filter((b) => b.current || b.name.toLowerCase().includes(q));
+  });
+  const local = $derived(shown.filter((b) => !b.remote));
+  const remote = $derived(shown.filter((b) => b.remote));
 
   async function load() {
     if (!project.repo) return;
@@ -130,6 +139,15 @@
       <div class="error" role="alert">{error}</div>
     {/if}
 
+    {#if showFilter}
+      <label class="filter">
+        <Icon name="search" size={13} />
+        <span class="sr-only">{t.findBranch}</span>
+        <input type="search" class="mono" placeholder={t.findBranch} bind:value={query} onkeydown={(e) => e.key === "Escape" && query && (e.preventDefault(), (query = ""))} />
+        {#if query.trim()}<span class="count">{local.length + remote.length} / {branches.length}</span>{/if}
+      </label>
+    {/if}
+
     <div class="group-title">{t.local}</div>
     {#each local as b (b.name)}
       <div class="row" class:current={b.current}>
@@ -235,6 +253,40 @@
 
   .primary:disabled {
     opacity: 0.45;
+  }
+
+  .filter {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 32px;
+    margin-top: 4px;
+    padding: 0 10px;
+    color: var(--text-faint);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+  }
+
+  .filter:focus-within {
+    border-color: var(--accent);
+  }
+
+  .filter input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--text);
+    font-size: 12.5px;
+  }
+
+  .filter .count {
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
   }
 
   .group-title {

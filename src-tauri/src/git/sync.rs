@@ -82,7 +82,8 @@ pub fn explain(stderr: &str) -> String {
     } else if lower.contains("authentication failed")
         || lower.contains("could not read username")
         || lower.contains("terminal prompts disabled")
-        || lower.contains("403")
+        || lower.contains("error: 403")
+        || lower.contains("403 forbidden")
     {
         Some(
             "Sign-in failed. Add an account for this server in Settings → Accounts, or check the token's permissions.",
@@ -91,6 +92,14 @@ pub fn explain(stderr: &str) -> String {
         Some("The server could not be reached. Check your internet connection or proxy.")
     } else if lower.contains("would be overwritten") {
         Some("You have local changes in the same files. Commit or stash them first.")
+    } else if lower.contains("index.lock") {
+        Some(
+            "Another git process is using this repository, or one crashed and left a lock. Wait a moment, or remove .git/index.lock with Git Doctor.",
+        )
+    } else if lower.contains("unrelated histories") {
+        Some(
+            "The local and remote branches have no common history. Check that the remote is the right repository.",
+        )
     } else {
         None
     };
@@ -280,5 +289,18 @@ mod tests {
                 .starts_with("The remote has commits")
         );
         assert_eq!(explain("something else"), "something else");
+        assert!(
+            explain("fatal: unable to access 'https://x/': The requested URL returned error: 403")
+                .starts_with("Sign-in failed")
+        );
+        // A commit id or a file name that happens to contain 403 is not a sign-in error.
+        assert_eq!(
+            explain("error: pathspec 'report-2403.txt' did not match"),
+            "error: pathspec 'report-2403.txt' did not match"
+        );
+        assert!(
+            explain("fatal: Unable to create '/r/.git/index.lock': File exists.")
+                .starts_with("Another git process")
+        );
     }
 }

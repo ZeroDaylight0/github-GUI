@@ -2,25 +2,67 @@
   import { fly } from "svelte/transition";
   import { flip } from "svelte/animate";
   import { toasts } from "$lib/stores/toasts.svelte";
+  import { i18n } from "$lib/i18n/index.svelte";
   import Icon from "./Icon.svelte";
 
   let expanded = $state<number | null>(null);
+  let copiedId = $state<number | null>(null);
+  const c = $derived(i18n.t.common);
+
+  function toggle(id: number) {
+    expanded = expanded === id ? null : id;
+    // An opened message stays until it is closed by hand.
+    if (expanded === id) toasts.pause(id);
+  }
+
+  function leave(id: number) {
+    if (expanded !== id) toasts.resume(id);
+  }
+
+  async function copy(id: number, text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      copiedId = id;
+      setTimeout(() => copiedId === id && (copiedId = null), 1500);
+    } catch {
+      /* clipboard can be unavailable; the text is still selectable */
+    }
+  }
 </script>
 
 <div class="stack" aria-live="polite">
   {#each toasts.list as t (t.id)}
-    <div class="toast {t.kind}" role={t.kind === "error" ? "alert" : "status"} in:fly={{ x: 24, duration: 220 }} out:fly={{ x: 24, duration: 160 }} animate:flip={{ duration: 200 }}>
+    <div
+      class="toast {t.kind}"
+      role={t.kind === "error" ? "alert" : "status"}
+      onpointerenter={() => toasts.pause(t.id)}
+      onpointerleave={() => leave(t.id)}
+      onfocusin={() => toasts.pause(t.id)}
+      onfocusout={() => leave(t.id)}
+      in:fly={{ x: 24, duration: 220 }}
+      out:fly={{ x: 24, duration: 160 }}
+      animate:flip={{ duration: 200 }}
+    >
       <span class="ico"><Icon name={t.kind === "ok" ? "check" : t.kind === "error" ? "warning" : "info"} size={15} stroke={2} /></span>
       <div class="body">
         <div class="title">{t.title}</div>
         {#if t.text}
-          <button class="text" class:open={expanded === t.id} onclick={() => (expanded = expanded === t.id ? null : t.id)}>{t.text}</button>
+          <button class="text" class:open={expanded === t.id} aria-expanded={expanded === t.id} onclick={() => toggle(t.id)}>{t.text}</button>
         {/if}
-        {#if t.action}
-          <button class="act" onclick={() => (t.action!.run(), toasts.dismiss(t.id))}>{t.action.label}</button>
+        {#if t.action || (t.kind === "error" && t.text)}
+          <div class="acts">
+            {#if t.action}
+              <button class="act" onclick={() => (t.action!.run(), toasts.dismiss(t.id))}>{t.action.label}</button>
+            {/if}
+            {#if t.kind === "error" && t.text}
+              <button class="act quiet" onclick={() => copy(t.id, `${t.title}\n${t.text}`)}>
+                <Icon name={copiedId === t.id ? "check" : "copy"} size={12} />{copiedId === t.id ? c.copied : c.copy}
+              </button>
+            {/if}
+          </div>
         {/if}
       </div>
-      <button class="x" aria-label="×" onclick={() => toasts.dismiss(t.id)}><Icon name="close" size={12} /></button>
+      <button class="x" aria-label={c.close} title={c.close} onclick={() => toasts.dismiss(t.id)}><Icon name="close" size={12} /></button>
     </div>
   {/each}
 </div>
@@ -111,14 +153,31 @@
     overflow: auto;
   }
 
-  .act {
-    align-self: flex-start;
+  .acts {
+    display: flex;
+    align-items: center;
+    gap: 14px;
     margin-top: 4px;
+  }
+
+  .act {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
     padding: 0;
     border: 0;
     background: transparent;
     color: var(--accent-text);
     font-weight: 600;
+  }
+
+  .act.quiet {
+    color: var(--text-muted);
+    font-weight: 500;
+  }
+
+  .act.quiet:hover {
+    color: var(--text);
   }
 
   .x {

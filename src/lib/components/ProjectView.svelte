@@ -233,18 +233,18 @@
     <div class="notice {notice.kind}" transition:fly={{ y: -6, duration: 200 }}>
       <Icon name={notice.kind === "ok" ? "check" : "warning"} />
       <span>{notice.text}</span>
-      <button class="x" aria-label="×" onclick={() => (notice = null)}><Icon name="close" size={13} /></button>
+      <button class="x" aria-label={i18n.t.common.close} onclick={() => (notice = null)}><Icon name="close" size={13} /></button>
     </div>
   {/if}
 {/snippet}
 
 {#snippet guideBar()}
-  <ol class="guide" aria-label={i18n.t.guide.step1}>
+  <ol class="guide" aria-label={i18n.t.guide.label}>
     {#if files.length === 0}
       <li class="guide-empty"><Icon name="info" size={15} />{i18n.t.guide.noChanges}</li>
     {:else}
       {#each guide as step, i (i)}
-        <li class="step" class:done={step.done} class:current={i === activeStep}>
+        <li class="step" class:done={step.done} class:current={i === activeStep} aria-current={i === activeStep ? "step" : undefined}>
           <span class="num">{#if step.done}<Icon name="check" size={13} stroke={2.4} />{:else}{i + 1}{/if}</span>
           <span class="step-text">
             <span class="step-title">{step.title}</span>
@@ -448,8 +448,9 @@
     background: var(--success);
   }
 
+  /* Uncommitted changes are work in progress, not an error: amber, as on the start screen. */
   .dot.changed {
-    background: var(--danger);
+    background: var(--warning);
   }
 
   .dot.nogit {
@@ -701,12 +702,16 @@
     font-weight: 600;
   }
 
+  /* Up to two lines, so the hint is readable in a narrow window instead of cut off. */
   .step-hint {
-    font-size: 0.9em;
-    color: var(--text-faint);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    font-size: 0.9em;
+    line-height: 1.35;
+    color: var(--text-faint);
   }
 
   .sep {

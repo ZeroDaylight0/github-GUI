@@ -80,8 +80,12 @@ pub fn discard(repo: &Path, items: &[DiscardItem]) -> Result<()> {
     let tracked: Vec<String> = tracked.into_iter().map(|i| i.path.clone()).collect();
     let untracked: Vec<String> = untracked.into_iter().map(|i| i.path.clone()).collect();
     if !tracked.is_empty() {
-        run_with_stdin(
-            repo,
+        let has_head = run_raw(repo, &["rev-parse", "--verify", "--quiet", "HEAD"])?
+            .status
+            .success();
+        // Before the first commit there is no HEAD to restore from: every tracked change is
+        // a new file in the index, and discarding it means removing it from both.
+        let args: &[&str] = if has_head {
             &[
                 "restore",
                 "--source=HEAD",
@@ -89,14 +93,48 @@ pub fn discard(repo: &Path, items: &[DiscardItem]) -> Result<()> {
                 "--worktree",
                 "--pathspec-from-file=-",
                 "--pathspec-file-nul",
-            ],
-            &pathspec(&tracked),
-        )?;
+            ]
+        } else {
+            &[
+                "rm",
+                "-f",
+                "-r",
+                "-q",
+                "--pathspec-from-file=-",
+                "--pathspec-file-nul",
+            ]
+        };
+        run_with_stdin(repo, args, &pathspec(&tracked))?;
     }
     for f in &untracked {
-        check_arg(f, "path")?;
-        run(repo, &["clean", "-f", "-q", "--", f])?;
+        // The paths follow "--", so a file named "-x" is a path, not an option.
+        if f.is_empty() || f.contains(['\n', '\0']) {
+            return Err(Error::Other(format!("Invalid path: {f}")));
+        }
     }
+    // `git clean` has no --pathspec-from-file: pass the paths in batches that stay well
+    // under the Windows command line limit, instead of one git process per file.
+    let mut batch: Vec<&str> = Vec::new();
+    let mut len = 0;
+    for f in &untracked {
+        if !batch.is_empty() && (len + f.len() > 16_000 || batch.len() >= 200) {
+            clean_paths(repo, &batch)?;
+            batch.clear();
+            len = 0;
+        }
+        len += f.len() + 3;
+        batch.push(f);
+    }
+    if !batch.is_empty() {
+        clean_paths(repo, &batch)?;
+    }
+    Ok(())
+}
+
+fn clean_paths(repo: &Path, files: &[&str]) -> Result<()> {
+    let mut args = vec!["clean", "-f", "-q", "--"];
+    args.extend_from_slice(files);
+    run(repo, &args)?;
     Ok(())
 }
 
@@ -390,6 +428,39 @@ mod tests {
             "one\n"
         );
         assert!(!p.join("new.txt").exists());
+    }
+
+    #[test]
+    fn discard_before_the_first_commit_and_odd_names() {
+        let dir = repo();
+        let p = dir.path();
+        fs::write(p.join("staged.txt"), "s\n").unwrap();
+        stage(p, &["staged.txt".into()]).unwrap();
+        fs::write(p.join("-dash.txt"), "d\n").unwrap();
+        fs::write(p.join("plain.txt"), "p\n").unwrap();
+
+        discard(
+            p,
+            &[
+                DiscardItem {
+                    path: "staged.txt".into(),
+                    untracked: false,
+                },
+                DiscardItem {
+                    path: "-dash.txt".into(),
+                    untracked: true,
+                },
+                DiscardItem {
+                    path: "plain.txt".into(),
+                    untracked: true,
+                },
+            ],
+        )
+        .unwrap();
+        assert!(!p.join("staged.txt").exists());
+        assert!(!p.join("-dash.txt").exists());
+        assert!(!p.join("plain.txt").exists());
+        assert!(run(p, &["ls-files"]).unwrap().is_empty());
     }
 
     #[test]

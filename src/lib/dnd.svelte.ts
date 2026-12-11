@@ -52,9 +52,34 @@ export function draggable(node: HTMLElement, get: () => { payload: string[]; lab
     dnd.over = targetAt(e.clientX, e.clientY);
   };
 
-  const up = (e: PointerEvent) => {
+  const stopListening = () => {
     window.removeEventListener("pointermove", move);
     window.removeEventListener("pointerup", up);
+    window.removeEventListener("pointercancel", cancel);
+    window.removeEventListener("keydown", key, true);
+  };
+
+  /** Ends a drag without dropping: the pointer was lost (pointercancel) or Escape was pressed. */
+  const cancel = () => {
+    stopListening();
+    const dragging = !!dnd.active;
+    start = null;
+    if (dragging) {
+      dnd.active = null;
+      dnd.over = null;
+      document.body.classList.remove("is-dragging");
+    }
+  };
+
+  const key = (e: KeyboardEvent) => {
+    if (e.key !== "Escape" || !dnd.active) return;
+    e.preventDefault();
+    e.stopPropagation();
+    cancel();
+  };
+
+  const up = (e: PointerEvent) => {
+    stopListening();
     const drag = dnd.active;
     const key = drag ? targetAt(e.clientX, e.clientY) : null;
     start = null;
@@ -77,6 +102,8 @@ export function draggable(node: HTMLElement, get: () => { payload: string[]; lab
     start = { x: e.clientX, y: e.clientY, id: e.pointerId };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
+    window.addEventListener("keydown", key, true);
   };
 
   node.addEventListener("pointerdown", down);
@@ -86,25 +113,30 @@ export function draggable(node: HTMLElement, get: () => { payload: string[]; lab
     },
     destroy() {
       node.removeEventListener("pointerdown", down);
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
+      // A row removed mid-drag (a refresh) must not leave the page stuck in drag mode.
+      if (start) cancel();
+      else stopListening();
     },
   };
 }
 
 export function dropTarget(node: HTMLElement, opts: { key: string; ondrop: DropHandler }) {
   let key = opts.key;
+  let handler = opts.ondrop;
   node.dataset.drop = key;
-  dnd.handlers.set(key, opts.ondrop);
+  dnd.handlers.set(key, handler);
   return {
     update(next: { key: string; ondrop: DropHandler }) {
-      dnd.handlers.delete(key);
+      if (dnd.handlers.get(key) === handler) dnd.handlers.delete(key);
       key = next.key;
+      handler = next.ondrop;
       node.dataset.drop = key;
-      dnd.handlers.set(key, next.ondrop);
+      dnd.handlers.set(key, handler);
     },
     destroy() {
-      dnd.handlers.delete(key);
+      // Another target may have taken over the key meanwhile; keep its handler.
+      if (dnd.handlers.get(key) === handler) dnd.handlers.delete(key);
+      if (dnd.over === key) dnd.over = null;
     },
   };
 }
