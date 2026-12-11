@@ -118,6 +118,11 @@ fn base_command(git: &Path) -> Command {
     // Status refreshes must not take index.lock, or a git command the user runs in a
     // terminal at the same moment fails with "index.lock exists".
     cmd.env("GIT_OPTIONAL_LOCKS", "0");
+    // Grafit reads git's messages ("not fully merged", "Binary files … differ", push
+    // rejections) to decide what to show. A translated git (LANG=ru_RU, de_DE, …) would
+    // break those checks, so git speaks English here; the interface translates the hints.
+    // LANGUAGE only changes the message catalog, not the character set hooks run with.
+    cmd.env("LANGUAGE", "en");
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -169,12 +174,20 @@ pub fn run_with_stdin(dir: &Path, args: &[&str], input: &[u8]) -> Result<String>
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;
-    child
-        .stdin
-        .take()
-        .expect("stdin is piped")
-        .write_all(input)?;
+    // Feed stdin from another thread while stdout and stderr are read here: a long path list
+    // and a chatty hook could otherwise fill both pipes and wait on each other forever.
+    let mut stdin = child.stdin.take().expect("stdin is piped");
+    let data = input.to_vec();
+    let writer = std::thread::spawn(move || stdin.write_all(&data));
     let output = child.wait_with_output()?;
+    match writer.join() {
+        // Git may exit before reading everything (a locked index, a bad pathspec); its own
+        // error below says why, which is more useful than "broken pipe".
+        Ok(Err(e)) if e.kind() != std::io::ErrorKind::BrokenPipe && output.status.success() => {
+            return Err(e.into());
+        }
+        _ => {}
+    }
     super::cmdlog::record(
         dir,
         args,
@@ -292,7 +305,15 @@ pub fn stream(
     let mut stopped = false;
     loop {
         record.clear();
-        let n = reader.read_until(sep, &mut record)?;
+        let n = match reader.read_until(sep, &mut record) {
+            Ok(n) => n,
+            Err(e) => {
+                // Do not leave git running (and holding locks) after a failed read.
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(e.into());
+            }
+        };
         if n == 0 {
             break;
         }
@@ -426,6 +447,35 @@ mod tests {
         let (all, cut) = run_limited(d.path(), &["log", "--format=%s"], 1 << 20).unwrap();
         assert!(!cut);
         assert_eq!(all.lines().count(), 50);
+    }
+
+    #[test]
+    fn large_stdin_and_large_output_do_not_block() {
+        // Both pipes far larger than an OS pipe buffer: writing all of stdin before reading
+        // stdout would wait forever.
+        let d = repo_with_commits(1);
+        let head = run(d.path(), &["rev-parse", "HEAD"]).unwrap();
+        let input = format!("{}\n", head.trim()).repeat(20_000);
+        let out =
+            run_with_stdin(d.path(), &["cat-file", "--batch-check"], input.as_bytes()).unwrap();
+        assert_eq!(out.lines().count(), 20_000);
+    }
+
+    #[test]
+    fn git_errors_win_over_a_closed_stdin() {
+        let d = tempfile::tempdir().unwrap();
+        let input = "x\0".repeat(200_000);
+        let e = run_with_stdin(
+            d.path(),
+            &["add", "--pathspec-from-file=-", "--pathspec-file-nul"],
+            input.as_bytes(),
+        )
+        .unwrap_err();
+        assert!(
+            e.to_string()
+                .to_lowercase()
+                .contains("not a git repository")
+        );
     }
 
     #[test]
