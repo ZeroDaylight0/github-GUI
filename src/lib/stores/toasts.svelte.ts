@@ -73,13 +73,18 @@ export function playSound(kind: ToastKind) {
 class Toasts {
   list = $state<Toast[]>([]);
   #next = 1;
+  /** Auto-dismiss timers; paused while the pointer or focus is on a notification. */
+  #timers = new Map<number, { handle?: number; left: number; started: number }>();
 
   push(t: Omit<Toast, "id">, sound = true) {
     const id = this.#next++;
-    this.list = [...this.list.slice(-3), { ...t, id }];
+    const kept = this.list.slice(-3);
+    for (const old of this.list) if (!kept.includes(old)) this.#clear(old.id);
+    this.list = [...kept, { ...t, id }];
     if (sound) playSound(t.kind);
     const seconds = t.kind === "error" ? Math.max(settings.toastSeconds, 9) : settings.toastSeconds;
-    window.setTimeout(() => this.dismiss(id), seconds * 1000);
+    this.#timers.set(id, { left: seconds * 1000, started: 0 });
+    this.resume(id);
     return id;
   }
 
@@ -88,16 +93,47 @@ class Toasts {
   }
 
   error(title: string, err: unknown) {
-    return this.push({ kind: "error", title, text: String(err) });
+    return this.push({ kind: "error", title, text: errorText(err) });
   }
 
   info(title: string, text?: string) {
     return this.push({ kind: "info", title, text });
   }
 
+  /** Stops the countdown, so a long error does not vanish while it is being read. */
+  pause(id: number) {
+    const t = this.#timers.get(id);
+    if (!t || t.handle === undefined) return;
+    window.clearTimeout(t.handle);
+    t.handle = undefined;
+    t.left = Math.max(1500, t.left - (Date.now() - t.started));
+  }
+
+  resume(id: number) {
+    const t = this.#timers.get(id);
+    if (!t || t.handle !== undefined) return;
+    t.started = Date.now();
+    t.handle = window.setTimeout(() => this.dismiss(id), t.left);
+  }
+
   dismiss(id: number) {
+    this.#clear(id);
     this.list = this.list.filter((t) => t.id !== id);
   }
+
+  #clear(id: number) {
+    const t = this.#timers.get(id);
+    if (t?.handle !== undefined) window.clearTimeout(t.handle);
+    this.#timers.delete(id);
+  }
+}
+
+/** Readable text for anything thrown: Error objects lose the "Error: " prefix. */
+function errorText(err: unknown): string {
+  if (err instanceof Error) return err.message;
+  if (typeof err === "string") return err;
+  if (err && typeof err === "object" && "message" in err) return String((err as { message: unknown }).message);
+  return String(err);
 }
 
 export const toasts = new Toasts();

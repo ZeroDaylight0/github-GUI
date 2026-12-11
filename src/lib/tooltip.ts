@@ -10,6 +10,14 @@ const GAP = 8;
 let bubble: HTMLDivElement | null = null;
 let timer: number | undefined;
 let owner: HTMLElement | null = null;
+/** Element whose hint is waiting for the show delay. */
+let pending: HTMLElement | null = null;
+let escListening = false;
+
+/** Escape hides a hint without moving focus or the pointer (WCAG 1.4.13). */
+function onKey(e: KeyboardEvent) {
+  if (e.key === "Escape" && (owner || pending)) hide();
+}
 
 function ensureBubble(): HTMLDivElement {
   if (bubble) return bubble;
@@ -36,6 +44,7 @@ function place(target: HTMLElement) {
 function hide() {
   window.clearTimeout(timer);
   timer = undefined;
+  pending = null;
   if (owner) owner.removeAttribute("aria-describedby");
   owner = null;
   bubble?.classList.remove("show");
@@ -46,8 +55,16 @@ export function tip(node: HTMLElement, text: string | undefined | null) {
 
   const show = () => {
     if (!current) return;
+    if (!escListening) {
+      window.addEventListener("keydown", onKey, true);
+      escListening = true;
+    }
     window.clearTimeout(timer);
+    pending = node;
     timer = window.setTimeout(() => {
+      pending = null;
+      // The element may have been removed or hidden during the delay.
+      if (!node.isConnected) return;
       const b = ensureBubble();
       b.textContent = current;
       owner = node;
@@ -72,7 +89,7 @@ export function tip(node: HTMLElement, text: string | undefined | null) {
       }
     },
     destroy() {
-      if (owner === node) hide();
+      if (owner === node || pending === node) hide();
       node.removeEventListener("mouseenter", show);
       node.removeEventListener("focus", show);
       node.removeEventListener("mouseleave", hide);

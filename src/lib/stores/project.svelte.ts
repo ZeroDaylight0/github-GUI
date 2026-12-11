@@ -101,7 +101,14 @@ class Project {
   /** Re-reads remotes and other repository facts (after publishing, adding a remote). */
   async reopen() {
     if (!this.repo) return;
-    this.repo = await api.repoOpen(this.repo.path);
+    const path = this.repo.path;
+    try {
+      const repo = await api.repoOpen(path);
+      // The user may have switched to another project meanwhile.
+      if (this.repo?.path === path) this.repo = repo;
+    } catch (e) {
+      this.error = String(e);
+    }
     await this.refresh();
   }
 
@@ -142,6 +149,8 @@ class Project {
   async push(force = false) {
     if (!this.repo?.isRepo || this.syncing) return;
     if (force && !(await safety.allow(this.repo.path, { kind: "forcePush" }))) return;
+    // Another sync may have started while the safety dialog was open.
+    if (this.syncing || !this.repo?.isRepo) return;
     this.syncing = "push";
     try {
       const r = await api.repoPush(this.repo.path, force, true);
@@ -231,7 +240,7 @@ class Project {
         }
       } while (this.#queued && this.repo?.isRepo);
     } catch (e) {
-      this.error = String(e);
+      if (this.repo?.isRepo) this.error = String(e);
     } finally {
       this.#refreshing = false;
     }
@@ -242,6 +251,8 @@ class Project {
     this.repo = null;
     this.status = null;
     this.error = null;
+    this.allFiles = [];
+    this.#filesStamp = undefined;
   }
 
   forget(path: string) {

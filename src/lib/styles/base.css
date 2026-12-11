@@ -134,6 +134,9 @@ a:hover {
   font-family: var(--font-sans);
   font-size: 12px;
   line-height: 1.4;
+  /* Line breaks in a hint are kept; long paths wrap instead of overflowing. */
+  white-space: pre-line;
+  overflow-wrap: anywhere;
   box-shadow: var(--shadow-pop);
   pointer-events: none;
   opacity: 0;

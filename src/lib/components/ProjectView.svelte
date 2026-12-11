@@ -233,7 +233,7 @@
     <div class="notice {notice.kind}" transition:fly={{ y: -6, duration: 200 }}>
       <Icon name={notice.kind === "ok" ? "check" : "warning"} />
       <span>{notice.text}</span>
-      <button class="x" aria-label="×" onclick={() => (notice = null)}><Icon name="close" size={13} /></button>
+      <button class="x" aria-label={i18n.t.common.close} onclick={() => (notice = null)}><Icon name="close" size={13} /></button>
     </div>
   {/if}
 {/snippet}

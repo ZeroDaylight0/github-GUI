@@ -395,7 +395,7 @@
               {#each settings.templates as tpl (tpl)}
                 <span class="tpl mono">
                   {tpl}
-                  <button aria-label="×" onclick={() => settings.update("templates", settings.templates.filter((x) => x !== tpl))}>
+                  <button aria-label={i18n.t.common.close} onclick={() => settings.update("templates", settings.templates.filter((x) => x !== tpl))}>
                     <Icon name="close" size={11} />
                   </button>
                 </span>

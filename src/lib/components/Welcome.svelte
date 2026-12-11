@@ -8,6 +8,7 @@
   import { pickFolder, openExternal } from "$lib/folders";
   import { tip } from "$lib/tooltip";
   import { toasts } from "$lib/stores/toasts.svelte";
+  import { timeAgo } from "$lib/time";
   import AccountList from "./AccountList.svelte";
   import CloneDialog from "./CloneDialog.svelte";
   import RepoGroups from "./RepoGroups.svelte";
@@ -23,6 +24,24 @@
   let cloneUrl = $state("");
   let cloneChoice = $state(emptyChoice());
   let cloning = $state(false);
+  let recentQuery = $state("");
+  /** The filter appears once the list is long enough to need it. */
+  const showRecentFilter = $derived(project.recent.length > 5);
+  const recentShown = $derived.by(() => {
+    const q = recentQuery.trim().toLowerCase();
+    if (!q || !showRecentFilter) return project.recent;
+    return project.recent.filter((p) => p.name.toLowerCase().includes(q) || p.path.toLowerCase().includes(q) || (p.branch ?? "").toLowerCase().includes(q));
+  });
+
+  function recentKey(e: KeyboardEvent) {
+    if (e.key === "Escape" && recentQuery) {
+      e.preventDefault();
+      recentQuery = "";
+    } else if (e.key === "Enter" && recentShown.length) {
+      e.preventDefault();
+      project.open(recentShown[0].path);
+    }
+  }
 
   const windows = typeof navigator !== "undefined" && /Windows/.test(navigator.userAgent);
   let installingGit = $state(false);
@@ -135,10 +154,19 @@
       </div>
 
       <section class="recent">
-        <div class="recent-head">{t.recent}</div>
-        {#each project.recent as p (p.path)}
+        <div class="recent-head">
+          <span>{t.recent}</span>
+          {#if showRecentFilter}
+            <label class="recent-filter">
+              <Icon name="search" size={13} />
+              <span class="sr-only">{t.filterRecent}</span>
+              <input type="search" placeholder={t.filterRecent} bind:value={recentQuery} onkeydown={recentKey} />
+            </label>
+          {/if}
+        </div>
+        {#each recentShown as p (p.path)}
           <div class="recent-row">
-            <button class="recent-open" onclick={() => project.open(p.path)} use:tip={p.path}>
+            <button class="recent-open" onclick={() => project.open(p.path)} use:tip={`${p.path}\n${fmt(t.openedAgo, { when: timeAgo(Math.round(p.openedAt / 1000)) })}`}>
               <span class="status-dot" class:changed={(p.changes ?? 0) > 0} class:nogit={p.isRepo === false}></span>
               <span class="recent-name">{p.name}</span>
               <span class="mono recent-path">{p.path}</span>
@@ -146,7 +174,7 @@
                 {#if p.isRepo === false}
                   <span class="chip">{h.noGit}</span>
                 {:else if (p.changes ?? 0) > 0}
-                  <span class="chip bad">{fmt(h.changesN, { n: p.changes ?? 0 })}</span>
+                  <span class="chip warn">{fmt(h.changesN, { n: p.changes ?? 0 })}</span>
                 {:else if p.isRepo}
                   <span class="chip ok">{h.clean}</span>
                 {/if}
@@ -164,7 +192,7 @@
             </button>
           </div>
         {:else}
-          <div class="recent-empty">{t.noRecent}</div>
+          <div class="recent-empty">{project.recent.length ? t.noRecentMatch : t.noRecent}</div>
         {/each}
       </section>
 
@@ -427,9 +455,51 @@
   }
 
   .recent-head {
-    padding: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 48px;
+    padding: 8px 10px 8px 14px;
     font-size: 14px;
     font-weight: 600;
+  }
+
+  .recent-filter {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: min(240px, 50%);
+    height: 30px;
+    padding: 0 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--surface-2);
+    color: var(--text-faint);
+    font-weight: 400;
+    transition: border-color var(--dur-fast);
+  }
+
+  .recent-filter:focus-within {
+    border-color: var(--accent);
+  }
+
+  .recent-filter input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--text);
+    font-size: 12.5px;
+  }
+
+  .chip.warn {
+    background: color-mix(in srgb, var(--warning) 16%, transparent);
+    color: var(--warning);
+    border-color: transparent;
   }
 
   .recent-row {
@@ -465,7 +535,7 @@
   }
 
   .status-dot.changed {
-    background: var(--danger);
+    background: var(--warning);
   }
 
   .status-dot.nogit {
@@ -530,7 +600,8 @@
     transition: opacity var(--dur-fast);
   }
 
-  .recent-row:hover .recent-x {
+  .recent-row:hover .recent-x,
+  .recent-x:focus-visible {
     opacity: 1;
   }
 
