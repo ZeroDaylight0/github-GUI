@@ -286,6 +286,7 @@ export const en: Dictionary = {
     closeOverlay: "Close settings",
   },
   guide: {
+    label: "How to commit",
     step1: "Tick files",
     step1Hint: "Checkboxes on the left, whole folders work too",
     step2: "Write a message",
