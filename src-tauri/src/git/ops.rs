@@ -154,7 +154,13 @@ pub fn worktree_diff(repo: &Path, file: &str, untracked: bool, full: bool) -> Re
             .status
             .success();
         if has_head {
-            run_limited_ok(repo, &["diff", "-M", "HEAD", "--", file], limit, &[0])?
+            // A staged rename: include the old path, or the file shows as entirely new.
+            let old = super::history::renamed_from(repo, &["HEAD"], file)?;
+            let mut args = vec!["diff", "-M", "HEAD", "--", file];
+            if let Some(old) = old.as_deref() {
+                args.push(old);
+            }
+            run_limited_ok(repo, &args, limit, &[0])?
         } else {
             run_limited_ok(repo, &["diff", "--cached", "--", file], limit, &[0])?
         }
@@ -461,6 +467,21 @@ mod tests {
         assert!(!p.join("-dash.txt").exists());
         assert!(!p.join("plain.txt").exists());
         assert!(run(p, &["ls-files"]).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_staged_rename_diffs_against_the_old_path() {
+        let dir = repo();
+        let p = dir.path();
+        let body: String = (1..=30).map(|i| format!("row {i}\n")).collect();
+        commit(p, "before.txt", &body, "first");
+        run(p, &["mv", "before.txt", "after.txt"]).unwrap();
+        fs::write(p.join("after.txt"), format!("{body}row 31\n")).unwrap();
+        stage(p, &["after.txt".into()]).unwrap();
+        let d = worktree_diff(p, "after.txt", false, false).unwrap();
+        assert!(d.text.contains("rename from before.txt"), "{}", d.text);
+        assert!(d.text.contains("+row 31"));
+        assert!(!d.text.contains("+row 1\n"));
     }
 
     #[test]

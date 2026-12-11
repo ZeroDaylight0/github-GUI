@@ -351,8 +351,22 @@ impl Forge for GitHub {
     async fn pull_detail(&self, t: &Target, number: u64) -> Result<PullDetail> {
         let base = format!("/repos/{}/{}/pulls/{number}", t.owner, t.name);
         let p = self.get(t, &base).await?;
-        let f = self.get(t, &format!("{base}/files?per_page=100")).await?;
-        detail(number, &p, &f)
+        // The files endpoint pages by 100; a large pull request would otherwise show only
+        // its first 100 files. GitHub serves at most 3 000 (30 pages).
+        let mut all = Vec::new();
+        for page in 1..=30 {
+            let f = self
+                .get(t, &format!("{base}/files?per_page=100&page={page}"))
+                .await?;
+            let n = f.as_array().map_or(0, Vec::len);
+            if let Value::Array(items) = f {
+                all.extend(items);
+            }
+            if n < 100 {
+                break;
+            }
+        }
+        detail(number, &p, &Value::Array(all))
     }
 
     async fn review(&self, t: &Target, number: u64, event: ReviewEvent, body: &str) -> Result<()> {

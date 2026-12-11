@@ -1,7 +1,7 @@
 //! Gitea and Forgejo (API v1). The JSON follows GitHub's shape, so most parsing is shared.
 
 use reqwest::Method;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::github::{self, state_param};
 use super::http::s;
@@ -104,7 +104,19 @@ impl Forge for Gitea {
     async fn pull_detail(&self, t: &Target, number: u64) -> Result<PullDetail> {
         let base = format!("/repos/{}/{}/pulls/{number}", t.owner, t.name);
         let p = self.get(t, &base).await?;
-        let f = self.get(t, &format!("{base}/files?limit=100")).await?;
+        // Files come in pages; the server may also cap a page below the 100 asked for
+        // (MAX_RESPONSE_ITEMS, 50 by default), so read until a page comes back empty.
+        let mut all = Vec::new();
+        for page in 1..=60 {
+            let f = self
+                .get(t, &format!("{base}/files?limit=100&page={page}"))
+                .await?;
+            match f {
+                Value::Array(items) if !items.is_empty() => all.extend(items),
+                _ => break,
+            }
+        }
+        let f = Value::Array(all);
         let mut d = github::detail(number, &p, &f)?;
         // Files come without patches here; the pull request's .diff has all of them.
         if d.files.iter().all(|f| f.patch.is_none())

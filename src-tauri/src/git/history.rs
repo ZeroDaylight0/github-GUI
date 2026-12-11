@@ -172,6 +172,13 @@ pub fn commit_files(repo: &Path, oid: &str) -> Result<Vec<CommitFile>> {
         }
     }
 
+    // A lookup table: a commit that vendors 50 000 files must not cost 50 000² comparisons.
+    let index: std::collections::HashMap<String, usize> = files
+        .iter()
+        .enumerate()
+        .map(|(i, f)| (f.path.clone(), i))
+        .collect();
+
     // numstat -z: add\tdel\tpath\0 (renames: add\tdel\t\0old\0new\0)
     let mut it = nums.split('\0');
     while let Some(entry) = it.next() {
@@ -185,9 +192,9 @@ pub fn commit_files(repo: &Path, oid: &str) -> Result<Vec<CommitFile>> {
         } else {
             path
         };
-        if let Some(f) = files.iter_mut().find(|f| f.path == path) {
-            f.additions = add.parse().ok();
-            f.deletions = del.parse().ok();
+        if let Some(&i) = index.get(path) {
+            files[i].additions = add.parse().ok();
+            files[i].deletions = del.parse().ok();
         }
     }
     Ok(files)
@@ -196,15 +203,44 @@ pub fn commit_files(repo: &Path, oid: &str) -> Result<Vec<CommitFile>> {
 pub fn commit_diff(repo: &Path, oid: &str, file: &str, full: bool) -> Result<Diff> {
     check_oid(oid)?;
     let parent = format!("{oid}^");
-    let mut args: Vec<&str> = if is_root(repo, oid)? {
+    let root = is_root(repo, oid)?;
+    let mut args: Vec<&str> = if root {
         vec!["show", "--format=", "-M", oid]
     } else {
         vec!["diff", "-M", parent.as_str(), oid]
     };
+    // Limited to the new path alone, git cannot see a rename and shows the whole file as
+    // added. With the old path in the pathspec too, the diff shows only what changed.
+    let old_path = if root {
+        None
+    } else {
+        renamed_from(repo, &[&parent, oid], file)?
+    };
     args.extend(["--", file]);
+    if let Some(old) = old_path.as_deref() {
+        args.push(old);
+    }
     let limit = if full { usize::MAX } else { DIFF_LIMIT };
     let (text, truncated) = super::runner::run_limited(repo, &args, limit)?;
     Ok(Diff::new(text, truncated))
+}
+
+/// The path `file` had before a rename between `revs` (two commits, or one commit and the
+/// working tree), if it was renamed.
+pub(crate) fn renamed_from(repo: &Path, revs: &[&str], file: &str) -> Result<Option<String>> {
+    let mut args = vec!["diff", "-z", "-M", "--name-status", "--diff-filter=R"];
+    args.extend_from_slice(revs);
+    let out = run(repo, &args)?;
+    let mut it = out.split('\0').filter(|s| !s.is_empty());
+    while let Some(status) = it.next() {
+        let (Some(old), Some(new)) = (it.next(), it.next()) else {
+            break;
+        };
+        if status.starts_with('R') && new == file {
+            return Ok(Some(old.to_string()));
+        }
+    }
+    Ok(None)
 }
 
 #[cfg(test)]
@@ -260,5 +296,33 @@ def\u{1f}\u{1f}Bob\u{1f}b@x\u{1f}1690000000\u{1f}init\u{1f}\u{1e}\n";
         let diff = commit_diff(p, &commits[0].oid, "a.txt", false).unwrap();
         assert!(diff.text.contains("+two"));
         assert!(!diff.truncated);
+    }
+
+    #[test]
+    fn a_renamed_file_shows_only_its_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path();
+        run(p, &["init", "-b", "main"]).unwrap();
+        run(p, &["config", "user.name", "T"]).unwrap();
+        run(p, &["config", "user.email", "t@x"]).unwrap();
+        let body: String = (1..=40).map(|i| format!("line {i}\n")).collect();
+        fs::write(p.join("old.txt"), &body).unwrap();
+        run(p, &["add", "."]).unwrap();
+        run(p, &["commit", "-m", "first"]).unwrap();
+        run(p, &["mv", "old.txt", "new.txt"]).unwrap();
+        fs::write(p.join("new.txt"), format!("{body}line 41\n")).unwrap();
+        run(p, &["add", "."]).unwrap();
+        run(p, &["commit", "-m", "rename"]).unwrap();
+
+        let head = run(p, &["rev-parse", "HEAD"]).unwrap().trim().to_string();
+        let files = commit_files(p, &head).unwrap();
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].status, "R");
+        assert_eq!(files[0].additions, Some(1));
+
+        let diff = commit_diff(p, &head, "new.txt", false).unwrap();
+        assert!(diff.text.contains("rename from old.txt"), "{}", diff.text);
+        assert!(diff.text.contains("+line 41"));
+        assert!(!diff.text.contains("+line 1\n"));
     }
 }

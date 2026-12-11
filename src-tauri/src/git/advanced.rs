@@ -135,8 +135,21 @@ pub fn resolve_side(repo: &Path, file: &str, side: &str) -> Result<()> {
         "theirs" => "--theirs",
         _ => return Err(Error::Other(format!("Unknown side: {side}"))),
     };
-    run(repo, &["checkout", flag, "--", file])?;
-    run(repo, &["add", "--", file])?;
+    // In a modify/delete conflict one side has no version of the file (no index stage 2
+    // for "ours", no stage 3 for "theirs"). Taking that side means deleting the file;
+    // `checkout` would fail with "does not have our version".
+    let stage = if side == "ours" { "2" } else { "3" };
+    let stages = run(repo, &["ls-files", "-u", "-z", "--", file])?;
+    let has_side = stages
+        .split('\0')
+        .filter_map(|e| e.split_whitespace().nth(2))
+        .any(|s| s == stage);
+    if has_side || stages.is_empty() {
+        run(repo, &["checkout", flag, "--", file])?;
+        run(repo, &["add", "--", file])?;
+    } else {
+        run(repo, &["rm", "-q", "-f", "--", file])?;
+    }
     Ok(())
 }
 
@@ -969,6 +982,25 @@ mod tests {
         apply_patch(p, &rest, false, true).unwrap();
         let now = fs::read_to_string(p.join("a.txt")).unwrap();
         assert!(now.contains("line two") && now.contains("line 28\n"));
+    }
+
+    #[test]
+    fn takes_the_deleting_side_of_a_modify_delete_conflict() {
+        for (side, exists) in [("theirs", false), ("ours", true)] {
+            let dir = repo();
+            let p = dir.path();
+            commit(p, "a.txt", "base\n", "base");
+            run(p, &["switch", "-q", "-c", "side"]).unwrap();
+            run(p, &["rm", "-q", "a.txt"]).unwrap();
+            run(p, &["commit", "-q", "-m", "delete"]).unwrap();
+            run(p, &["switch", "-q", "main"]).unwrap();
+            commit(p, "a.txt", "changed\n", "change");
+            assert!(merge_branch(p, "side", false).is_err());
+            resolve_side(p, "a.txt", side).unwrap();
+            assert!(operation_state(p).unwrap().conflicts.is_empty(), "{side}");
+            assert_eq!(p.join("a.txt").exists(), exists, "{side}");
+            continue_operation(p).unwrap();
+        }
     }
 
     #[test]
