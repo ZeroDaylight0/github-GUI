@@ -188,11 +188,10 @@
     if (split) {
       oncommit(draft.queue.map((c) => ({ message: c.message, description: c.description, files: withOrig(c.files) })));
     } else {
+      // Amend, "staged only" and co-authors are cleared in reset(), after the commit
+      // succeeds: a commit that fails (a hook, a lock) must be retried with the same
+      // options, not turn an amend into a new commit.
       oncommit([{ message, description: withTrailers(description), files: stagedOnly ? [] : withOrig(picked.map((f) => f.path)), amend, stagedOnly }]);
-      amend = false;
-      coAuthors = [];
-      coOpen = false;
-      stagedOnly = false;
     }
   }
 
@@ -212,6 +211,10 @@
   export function reset() {
     message = "";
     description = "";
+    amend = false;
+    coAuthors = [];
+    coOpen = false;
+    stagedOnly = false;
     draft.clear();
     templateFor = "";
     applyGitTemplate();

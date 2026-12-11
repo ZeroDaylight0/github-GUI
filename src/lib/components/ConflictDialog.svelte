@@ -24,18 +24,31 @@
   const result = $derived(resolveConflicts(parts, choices, custom));
   const allChosen = $derived(choices.length === conflicts.length && choices.every(Boolean));
 
+  /** The file whose text is in `parts`; Save is only offered for that one. */
+  let loaded = $state<string | null>(null);
+
   $effect(() => {
     const f = current;
     if (!f) return;
     error = null;
+    // Never show (or save) the previous file's text under this file's name.
+    loaded = null;
+    parts = [];
+    choices = [];
+    custom = [];
     api.conflictRead(project.repo!.path, f).then(
       (text) => {
+        // A slower read of a file the user already left must not overwrite this one.
+        if (current !== f) return;
+        loaded = f;
         parts = parseConflicts(text);
         const n = parts.filter((p) => p.kind === "conflict").length;
         choices = Array(n).fill(undefined);
         custom = parts.filter((p) => p.kind === "conflict").map((p) => (p.kind === "conflict" ? `${p.ours}\n${p.theirs}` : ""));
       },
-      (e) => (error = String(e)),
+      (e) => {
+        if (current === f) error = String(e);
+      },
     );
   });
 
@@ -60,7 +73,12 @@
   const take = (side: "ours" | "theirs") => done(() => api.conflictTake(project.repo!.path, current!, side), fmt(t.resolved, { path: current! }));
 </script>
 
-<svelte:window onkeydown={(e) => e.key === "Escape" && onclose()} />
+<svelte:window
+  onkeydown={(e) => {
+    // Escape inside the hand-edit box must not throw the edits away.
+    if (e.key === "Escape" && !(e.target instanceof HTMLTextAreaElement)) onclose();
+  }}
+/>
 
 <div class="backdrop" transition:fade={{ duration: 140 }} onpointerdown={(e) => e.target === e.currentTarget && onclose()} role="presentation">
   <div class="dialog cf" role="dialog" aria-modal="true" aria-labelledby="cf-h" transition:scale={{ start: 0.98, duration: 160 }}>
@@ -118,7 +136,7 @@
         {#if error}<div class="error-box">{error}</div>{/if}
         <div class="dialog-actions">
           <button class="btn" onclick={onclose}>{i18n.t.common.cancel}</button>
-          <button class="btn primary" disabled={busy || !current || (conflicts.length > 0 && !allChosen)} onclick={save}>
+          <button class="btn primary" disabled={busy || !current || loaded !== current || (conflicts.length > 0 && !allChosen)} onclick={save}>
             {#if busy}<span class="spinner"></span>{/if}{t.saveResolved}
           </button>
         </div>

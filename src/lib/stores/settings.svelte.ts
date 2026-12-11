@@ -167,14 +167,21 @@ class Settings {
     if (!policy) return;
     const allowed = ["offline", "proxy", "proxyAuth", "caFile", "checkUpdates", "defaultBranch", "fetchOnOpen", "autoFetchMinutes", "ticketUrl", "confirmDangerous", "safeOps"];
     const locked: string[] = [];
+    const self = this as unknown as Record<string, unknown>;
     for (const key of allowed) {
       if (key in policy) {
-        (this as unknown as Record<string, unknown>)[key] = policy[key];
+        // Remember the user's own value: it is what gets saved, so it comes back if the
+        // administrator later removes the rule.
+        if (!(key in this.#own)) this.#own[key] = self[key];
+        self[key] = policy[key];
         locked.push(key);
       }
     }
     this.locked = locked;
   }
+
+  /** The user's values for settings the policy file currently overrides. */
+  #own: Record<string, unknown> = {};
 
   setCloseToTray(value: boolean) {
     this.update("closeToTray", value);
@@ -205,7 +212,7 @@ class Settings {
   importTheme(json: string) {
     const data = JSON.parse(json) as { grafitTheme?: number; theme?: ThemePref; appearance?: Partial<Appearance> };
     if (data.grafitTheme !== 1 || !data.appearance) throw new Error("Not a Grafit theme file");
-    if (data.theme) this.theme = data.theme;
+    if (data.theme === "dark" || data.theme === "light" || data.theme === "system") this.theme = data.theme;
     this.setAppearance({ ...defaultAppearance, ...data.appearance });
   }
 
@@ -251,6 +258,8 @@ class Settings {
       highContrast: this.highContrast,
       appearance,
     };
+    // Policy values are not the user's choice: never write them into the user's settings.
+    for (const [key, value] of Object.entries(this.#own)) (data as unknown as Record<string, unknown>)[key] = value;
     try {
       localStorage.setItem(KEY, JSON.stringify(data));
     } catch {
